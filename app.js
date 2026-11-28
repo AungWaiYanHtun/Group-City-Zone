@@ -84,6 +84,30 @@
   var data = { featured: [], groups: [], bot: BOT, short: "", price: 10, topPrice: 50, days: 30 };
   var cat = "All", pkg = "top", busy = false, mineLoaded = false, current = "groups";
   // Group categories: the one list is CATEGORIES in config.js (the worker keeps the same allow-list).
+  // Every 🪙 in the app's text is shown as the City Coin logo (watches text changes; only touches text with 🪙)
+  function coinify(root) {
+    if (!root) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), hits = [], n;
+    while ((n = w.nextNode())) if (n.nodeValue.indexOf("🪙") >= 0 && !(n.parentNode && /^(SCRIPT|STYLE|TEXTAREA|INPUT|text)$/i.test(n.parentNode.nodeName))) hits.push(n);
+    hits.forEach(function (t) {
+      var parts = t.nodeValue.split("🪙"), f = document.createDocumentFragment();
+      parts.forEach(function (p, k) {
+        if (p) f.appendChild(document.createTextNode(p));
+        if (k < parts.length - 1) { var im = document.createElement("img"); im.className = "ci"; im.src = "assets/city-coin-v2.png"; im.alt = "City Coins"; im.draggable = false; f.appendChild(im); }
+      });
+      t.parentNode.replaceChild(f, t);
+    });
+  }
+  coinify(document.body);
+  try {
+    new MutationObserver(function (ms) {
+      ms.forEach(function (m) {
+        if (m.type === "characterData") { if (m.target.nodeValue && m.target.nodeValue.indexOf("🪙") >= 0 && m.target.parentNode) coinify(m.target.parentNode); }
+        else Array.prototype.forEach.call(m.addedNodes, function (a) { if (a.nodeType === 3) { if (a.nodeValue.indexOf("🪙") >= 0 && a.parentNode) coinify(a.parentNode); } else if (a.nodeType === 1 && (a.textContent || "").indexOf("🪙") >= 0) coinify(a); });
+      });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  } catch (e) {}
+  var COIN_IMG = new Image(); COIN_IMG.src = "assets/city-coin-v2.png";   // City Coin logo (also #gc-coin in index.html)
   var CATS = (Array.isArray(CFG.CATEGORIES) ? CFG.CATEGORIES : []).map(function (c) { return String(c || "").trim(); })
     .filter(function (c, i, a) { return c && c !== "All" && a.indexOf(c) === i; });
   var prCat = "";                               // category picked in the Promote form ("" = not chosen yet)
@@ -479,6 +503,7 @@
       if (d.bot) data.bot = String(d.bot);
       data.short = String(d.short || "");
       data.price = Number(d.price) || data.price; data.topPrice = Number(d.topPrice) || data.topPrice; data.days = Number(d.days) || data.days;
+      setCats(d.cats);
       prices(); $("promo").classList.remove("hide");
       chips(); render();
     }).catch(function () {
@@ -599,6 +624,53 @@
     $("promo-sub").textContent = "From " + data.price + " City Coins";
     setPkg(pkg);
   }
+  // categories from the worker (admin-edited list) replace config.js
+  function setCats(list) {
+    if (!Array.isArray(list) || !list.length) return;
+    CATS = list.map(function (c) { return String(c || "").trim(); }).filter(function (c, i, a) { return c && c !== "All" && a.indexOf(c) === i; });
+    if (prCat && CATS.indexOf(prCat) < 0) prCat = "";
+    if (!$("v-promote").classList.contains("hide")) catPicker();
+  }
+  // admin: edit / add / delete categories (the worker checks the admin)
+  var catAdmin = false;
+  function catAdminCheck() {
+    var req = starsReq("cats");
+    if (!req) return;
+    req.then(function (d) { if (d && d.ok) { catAdmin = !!d.admin; setCats(d.cats); $("pr-cat-edit").classList.toggle("hide", !catAdmin); } }).catch(function () {});
+  }
+  function ceMsg(t, kind) { var m = $("ce-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
+  function ceRow(name) {
+    var r = el("div", "cerow"); r.setAttribute("data-orig", name || "");
+    var i = document.createElement("input"); i.type = "text"; i.maxLength = 24; i.value = name || ""; i.placeholder = "Category name"; r.appendChild(i);
+    var x = el("button", "cedel", "🗑"); x.type = "button"; x.setAttribute("aria-label", "Delete category");
+    x.onclick = function () { r.remove(); };
+    r.appendChild(x); $("ce-rows").appendChild(r); return i;
+  }
+  function catEditOpen(on) {
+    $("pr-cated").classList.toggle("hide", !on); $("pr-catf").classList.toggle("hide", on); ceMsg("");
+    if (on) { $("ce-rows").textContent = ""; CATS.forEach(function (c) { ceRow(c); }); }
+  }
+  $("pr-cat-edit").onclick = function () { catEditOpen(true); };
+  $("ce-cancel").onclick = function () { catEditOpen(false); };
+  $("ce-add").onclick = function () { if ($("ce-rows").children.length >= 20) { ceMsg("At most 20 categories.", "err"); return; } ceRow("").focus(); };
+  $("ce-save").onclick = function () {
+    var cats = [], renames = [], seen = {};
+    Array.prototype.forEach.call($("ce-rows").children, function (r) {
+      var v = r.querySelector("input").value.trim(), o = r.getAttribute("data-orig") || "";
+      if (!v || seen[v.toLowerCase()]) return; seen[v.toLowerCase()] = 1; cats.push(v);
+      if (o && o !== v) renames.push([o, v]);
+    });
+    if (!cats.length) { ceMsg("Keep at least one category.", "err"); return; }
+    var req = starsReq("cats", { cats: cats, renames: renames });
+    if (!req) { ceMsg("Please log in again.", "err"); return; }
+    $("ce-save").disabled = true; ceMsg("Saving…");
+    req.then(function (d) {
+      $("ce-save").disabled = false;
+      if (!d.ok) { ceMsg(d.message || "Couldn't save. Please try again.", "err"); return; }
+      setCats(d.cats); catEditOpen(false); catPicker(); chips(); render();
+      msg("Categories saved ✓", "okm");
+    }).catch(function () { $("ce-save").disabled = false; ceMsg("Couldn't connect. Check your connection.", "err"); });
+  };
   function catPicker() {
     var box = $("pr-cats"); box.textContent = "";
     $("pr-cats").parentNode.classList.toggle("hide", !CATS.length);
@@ -612,7 +684,7 @@
   function resetForm() { $("pr-url").value = ""; $("pr-title").value = ""; prCat = ""; catPicker(); }
   function msg(text, kind) { var m = $("pr-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = text; if (!text) m.classList.add("hide"); }
   function showOnly(id) { ["pr-form", "pr-terms"].forEach(function (x) { $(x).classList.toggle("hide", x !== id); }); $("sheet").scrollTop = 0; }
-  function openSheet() { $("v-promote").classList.remove("hide"); document.body.classList.add("lock"); showPromote(); if (loggedIn()) loadBalance(); }
+  function openSheet() { $("v-promote").classList.remove("hide"); document.body.classList.add("lock"); catEditOpen(false); showPromote(); if (loggedIn()) { loadBalance(); catAdminCheck(); } }
   function closeSheet() { $("v-promote").classList.add("hide"); closeStars(); syncBack(); }
   function promote(prefill) {
     if (prefill && prefill.url) { $("pr-url").value = prefill.url; $("pr-title").value = prefill.title && prefill.title.charAt(0) !== "@" ? prefill.title : ""; }
@@ -700,9 +772,10 @@
   function stMsg(text, kind) { var m = $("st-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = text; if (!text) m.classList.add("hide"); }
   // wallet views inside the City Coins sheet: st-main (balance, Send / Receive / Buy, History), st-body (Buy packs), st-send,
   // st-done (sent), st-recv (Receive), st-terms
-  var ST_VIEWS = ["st-main", "st-body", "st-send", "st-done", "st-recv", "st-terms", "st-drop"];
+  var ST_VIEWS = ["st-main", "st-body", "st-send", "st-done", "st-recv", "st-terms", "st-drop", "st-mis", "st-spin"];
   var ST_HEAD = { "st-main": ["City Coins", "Your Group City balance"], "st-body": ["Buy City Coins", "Top up your Group City balance"], "st-send": ["Send City Coins", "To another Group City user"],
-    "st-done": ["Send City Coins", "To another Group City user"], "st-recv": ["Receive City Coins", "Share your ID or username"], "st-terms": ["Buy City Coins", "Top up your Group City balance"], "st-drop": ["Reward", "Watch an ad, get free City Coins"] };
+    "st-done": ["Send City Coins", "To another Group City user"], "st-recv": ["Receive City Coins", "Share your ID or username"], "st-terms": ["Buy City Coins", "Top up your Group City balance"], "st-drop": ["Reward", "Watch an ad, get free City Coins"],
+    "st-mis": ["Missions", "Earn free City Coins"], "st-spin": ["Lucky Spin", "Spin the wheel, win City Coins"] };
   function stOnly(id) {
     ST_VIEWS.forEach(function (x) { $(x).classList.toggle("hide", x !== id); });
     stars.view = id;
@@ -717,6 +790,7 @@
     if (v === "st-send" && !$("sd-conf").classList.contains("hide")) { sdConfShow(false); return; }
     if (v === "st-terms") { stOnly("st-body"); return; }
     if (v === "st-body" && stars.fromPromote) { closeStars(); return; }
+    if (v === "st-drop" || v === "st-spin") { if (spin.busy) return; openMissions(); return; }
     stOnly("st-main"); loadHist();
   }
   function packFor(need) {   // smallest pack that covers `need` (largest pack when none does)
@@ -786,10 +860,106 @@
     return true;
   }
 
-  // ---------- wallet: Reward (CleanAds rewarded ads → City Coins; the worker counts and limits) ----------
+  // ---------- wallet: Reward (CleanAds rewarded ads, Adexium as fallback → City Coins; the worker counts and limits) ----------
   var AD_BLOCK = String((window.GC_CONFIG && GC_CONFIG.CLEANADS_PLACEMENT_ID) || "").trim();
   var AD_TEST = !!(window.GC_CONFIG && GC_CONFIG.CLEANADS_TEST);
-  var drop = { st: null, busy: false, timer: 0, ctl: null, sdk: null };
+  var ADX_WID = String((window.GC_CONFIG && GC_CONFIG.ADEXIUM_WID) || "").trim();
+  var ADX_DEBUG = !!(window.GC_CONFIG && GC_CONFIG.ADEXIUM_DEBUG);
+  // Monetag (monetag.com, Telegram Mini App SDK): when MONETAG_ZONE is set, ONLY Monetag is used (all earnings in one place)
+  var MZ = String((window.GC_CONFIG && GC_CONFIG.MONETAG_ZONE) || "").replace(/\D/g, "");
+  // TADS (tads.me, Fullscreen widget): when TADS_WIDGET_ID is set, ONLY TADS is used. Coins only after the whole ad was watched (onShowReward).
+  var TW = String((window.GC_CONFIG && GC_CONFIG.TADS_WIDGET_ID) || "").replace(/\D/g, "");
+  var TW_DEBUG = !!(window.GC_CONFIG && GC_CONFIG.TADS_DEBUG);
+  var HAS_ADS = !!(TW || MZ || AD_BLOCK || ADX_WID);
+  var drop = { st: null, busy: false, timer: 0, ctl: null, sdk: null, adx: null, adxSdk: null, mt: null, ts: null, tc: null, tp: null };
+  function loadMonetag() {
+    if (drop.mt) return drop.mt;
+    drop.mt = new Promise(function (ok, no) {
+      var fn = "show_" + MZ, t0 = Date.now();
+      if (typeof window[fn] !== "function") {
+        var sc = document.createElement("script"); sc.src = "https://libtl.com/sdk.js"; sc.async = true;
+        sc.setAttribute("data-zone", MZ); sc.setAttribute("data-sdk", fn);
+        sc.onerror = function () { drop.mt = null; no({ reason: "sdk_load" }); };
+        document.head.appendChild(sc);
+      }
+      (function wait() {
+        if (typeof window[fn] === "function") return ok(window[fn]);
+        if (Date.now() - t0 > 15000) { drop.mt = null; return no({ reason: "sdk_timeout" }); }
+        setTimeout(wait, 150);
+      })();
+    });
+    return drop.mt;
+  }
+  function loadTads() {
+    if (window.tads && typeof window.tads.init === "function") return Promise.resolve(window.tads);
+    if (drop.ts) return drop.ts;
+    drop.ts = new Promise(function (ok, no) {
+      var t0 = Date.now();
+      if (!document.querySelector('script[src*="w.tads.me/widget.js"]')) {
+        var sc = document.createElement("script"); sc.src = "https://w.tads.me/widget.js"; sc.async = true;
+        sc.onerror = function () { drop.ts = null; no({ reason: "sdk_load" }); };
+        document.head.appendChild(sc);
+      }
+      (function wait() {
+        if (window.tads && typeof window.tads.init === "function") return ok(window.tads);
+        if (Date.now() - t0 > 15000) { drop.ts = null; return no({ reason: "sdk_timeout" }); }
+        setTimeout(wait, 100);
+      })();
+    });
+    return drop.ts;
+  }
+  // TADS fullscreen: resolves ONLY on onShowReward (ad watched to the end). No reward for clicks (onClickReward is never set).
+  function showTads() {
+    if (drop.tp) return Promise.reject({ reason: "already_showing" });
+    return loadTads().then(function (T) {
+      return new Promise(function (ok, no) {
+        var cur = { done: false, rewarded: false }, poll = 0, guard = 0;
+        function end(fn, v) { if (cur.done) return; cur.done = true; clearInterval(poll); clearTimeout(guard); drop.tp = null; fn(v); }
+        cur.ok = function () { cur.rewarded = true; setTimeout(function () { end(ok); }, 200); };
+        cur.none = function () { end(no, { reason: "no_fill" }); };
+        drop.tp = cur;
+        if (!drop.tc) {
+          drop.tc = (T.controllers && T.controllers[TW]) || T.init({
+            widgetId: Number(TW), type: "fullscreen", debug: TW_DEBUG,
+            onShowReward: function () { if (drop.tp) drop.tp.ok(); },
+            onAdsNotFound: function () { if (drop.tp) drop.tp.none(); }
+          });
+        }
+        var before = Array.prototype.slice.call(document.body.children);
+        var p; try { p = drop.tc.showAd(); } catch (e) { return end(no, { reason: "error" }); }
+        Promise.resolve(p).then(function () {
+          if (cur.done) return;
+          // watch the overlay TADS added; when it is gone and no reward came, the ad was closed early
+          var added = Array.prototype.slice.call(document.body.children).filter(function (n) { return before.indexOf(n) < 0 && n.tagName !== "SCRIPT"; });
+          var seen = added.length > 0;
+          poll = setInterval(function () {
+            if (cur.done || cur.rewarded) return;
+            var live = Array.prototype.slice.call(document.body.children).filter(function (n) {
+              if (before.indexOf(n) >= 0 || n.tagName === "SCRIPT") return false;
+              var cs = getComputedStyle(n); return cs.display !== "none" && cs.visibility !== "hidden";
+            });
+            if (live.length) { seen = true; return; }
+            if (seen && !cur.closing) { cur.closing = true; setTimeout(function () { if (!cur.rewarded) end(no, { reason: "closed_early" }); }, 1200); }
+          }, 500);
+          guard = setTimeout(function () { if (!cur.rewarded) end(no, { reason: seen ? "closed_early" : "timeout" }); }, 120000);
+        }, function (err) {
+          var m = String((err && (err.message || err)) || "");
+          end(no, { reason: /too many/i.test(m) ? "too_many" : /no ads/i.test(m) ? "no_fill" : (m.slice(0, 30) || "error") });
+        });
+      });
+    });
+  }
+  // resolves only when Monetag says the view counted (reward_event_type "valued"); the promise also resolves on an early close
+  function showMonetag() {
+    return loadMonetag().then(function (show) {
+      var u = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
+      return show(u.id ? { ymid: String(u.id) } : undefined);
+    }).then(function (r) {
+      if (r && r.reward_event_type && r.reward_event_type !== "valued") throw { reason: "not_valued" };
+      return r;
+    }, function (e) { throw (e && e.reason) ? e : { reason: "monetag_no_ad" }; });
+  }
+  function preloadAds() { if (TW) loadTads().catch(function () {}); else if (MZ) loadMonetag().catch(function () {}); else if (AD_BLOCK) loadAdSdk().catch(function () {}); else loadAdxSdk().catch(function () {}); }
   function drMsg(t, kind) { var m = $("dr-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
   function loadAdSdk() {
     if (window.CleanAds) return Promise.resolve(window.CleanAds);
@@ -802,10 +972,64 @@
     });
     return drop.sdk;
   }
+  // Adexium (fallback when CleanAds has no ad): rewarded interstitial; resolves when the countdown finished
+  function loadAdxSdk() {
+    if (window.AdexiumWidget) return Promise.resolve(window.AdexiumWidget);
+    if (drop.adxSdk) return drop.adxSdk;
+    drop.adxSdk = new Promise(function (ok, no) {
+      var sc = document.createElement("script"); sc.src = "https://cdn.tgads.space/assets/js/adexium-widget.min.js"; sc.async = true;
+      sc.onload = function () { window.AdexiumWidget ? ok(window.AdexiumWidget) : no({ reason: "error" }); };
+      sc.onerror = function () { drop.adxSdk = null; no({ reason: "network_error" }); };
+      document.head.appendChild(sc);
+    });
+    return drop.adxSdk;
+  }
+  function showAdexium() {
+    return loadAdxSdk().then(function (W) {
+      if (!drop.adx) drop.adx = new W({ wid: ADX_WID, adFormat: "interstitial", debug: ADX_DEBUG });
+      var a = drop.adx;
+      return new Promise(function (ok, no) {
+        var done = false, shown = false, t = setTimeout(function () { end(no, { reason: "no_fill" }); }, 20000);
+        function end(fn, v) { if (done) return; done = true; clearTimeout(t); off(); fn(v); }
+        var L = {
+          adReceived: function (ads) { clearTimeout(t); shown = true; try { a.displayAd(ads); } catch (e) { end(no, { reason: "error" }); } },
+          noAdFound: function () { end(no, { reason: "no_fill" }); },
+          requestAdError: function () { end(no, { reason: "network_error" }); },
+          adPlaybackCompleted: function () { end(ok); },
+          adClosed: function () { setTimeout(function () { end(no, { reason: shown ? "closed_early" : "no_fill" }); }, 300); }
+        };
+        function off() { Object.keys(L).forEach(function (k) { try { a.off(k, L[k]); } catch (e) {} }); }
+        Object.keys(L).forEach(function (k) { a.on(k, L[k]); });
+        try { a.requestRewardedAd("interstitial"); } catch (e) { end(no, { reason: "error" }); }
+      });
+    });
+  }
+  function showCleanAds() {
+    return loadAdSdk().then(function (A) {
+      if (!drop.ctl) {
+        var uid = ""; try { uid = String((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || ""); } catch (e) {}
+        drop.ctl = A.init({ placementId: AD_BLOCK, userId: uid, test: AD_TEST });
+      }
+      return drop.ctl.show();   // CleanAds: resolves when the rewarded ad finished
+    });
+  }
+  // CleanAds first; when it has no ad (or fails to load), Adexium. Closing an ad early never falls through.
+  function showRewardAd() {
+    if (TW) return showTads();
+    if (MZ) return showMonetag();
+    if (!AD_BLOCK) return showAdexium();
+    var p = showCleanAds();
+    if (!ADX_WID) return p;
+    return p.catch(function (r) {
+      var why = r ? String(r.reason || r.message || "") : "";
+      if (/closed_early|already_showing|skip|close/i.test(why)) throw r;
+      return showAdexium();
+    });
+  }
   function drRender() {
     var st = drop.st, go = $("dr-go"), dots = $("dr-dots");
     clearTimeout(drop.timer); dots.textContent = "";
-    if (!AD_BLOCK) { $("dr-t").textContent = "Rewards are coming soon"; $("dr-s").textContent = "Free City Coins for Group City members. Stay tuned!"; go.classList.add("hide"); $("dr-count").textContent = ""; return; }
+    if (!HAS_ADS) { $("dr-t").textContent = "Rewards are coming soon"; $("dr-s").textContent = "Free City Coins for Group City members. Stay tuned!"; go.classList.add("hide"); $("dr-count").textContent = ""; return; }
     go.classList.remove("hide");
     if (!inTg) { $("dr-s").textContent = "Open Group City in Telegram to watch ads and earn City Coins."; go.disabled = true; go.textContent = "Watch ad"; return; }
     if (!st) { $("dr-s").textContent = "Loading…"; go.disabled = true; return; }
@@ -830,20 +1054,23 @@
   }
   function openDrop() {
     stOnly("st-drop"); drMsg(""); drop.st = null; drRender();
-    if (!AD_BLOCK || !inTg) return;
-    drStatus(); loadAdSdk().catch(function () {});
+    if (!HAS_ADS || !inTg) return;
+    drStatus(); preloadAds();
+  }
+  // readable message for a failed ad, with the network's reason code (no_fill, timeout, http_429, …) so problems can be traced
+  function adFailMsg(r, what) {
+    var why = r ? String(r.reason || r.description || r.message || "") : "";
+    if (/closed_early|not_valued|skip|close/i.test(why)) return "Watch the ad till the end to get " + what + "." + (why === "not_valued" ? " (not_valued)" : "");
+    if (why === "login") return "Please log in again.";
+    if (why === "too_many") return "Please wait a minute before the next ad.";
+    if (why === "already_showing") return "An ad is already open. Please wait a moment.";
+    return "No ad available right now. Try again later." + (why ? " (" + why.slice(0, 40) + ")" : "");
   }
   function watchAd() {
     var st = drop.st;
-    if (!st || drop.busy || !AD_BLOCK || !inTg || st.done >= st.limit) return;
+    if (!st || drop.busy || !HAS_ADS || !inTg || st.done >= st.limit) return;
     drop.busy = true; drMsg(""); drRender();
-    loadAdSdk().then(function (A) {
-      if (!drop.ctl) {
-        var uid = ""; try { uid = String((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || ""); } catch (e) {}
-        drop.ctl = A.init({ placementId: AD_BLOCK, userId: uid, test: AD_TEST });
-      }
-      return drop.ctl.show();   // CleanAds: resolves when the rewarded ad finished
-    }).then(function () {
+    showRewardAd().then(function () {
       var req = starsReq("adreward");
       if (!req) throw { description: "login" };
       return req.then(function (d) {
@@ -857,11 +1084,168 @@
       });
     }).catch(function (r) {
       drop.busy = false;
-      var why = r ? String(r.reason || r.description || "") : "";   // CleanAds reasons: no_fill, closed_early, already_showing, network_error, error
-      drMsg(/closed_early|skip|close/i.test(why) ? "Watch the ad till the end to get City Coins." : (why === "login" ? "Please log in again." : "No ad available right now. Try again later."), "err");
+      drMsg(adFailMsg(r, "City Coins"), "err");   // CleanAds reasons: no_fill, closed_early, already_showing, network_error, timeout, http_xxx
       drRender();
     });
   }
+
+  // ---------- wallet: Missions (Reward ads + Lucky Spin) ----------
+  function openMissions() {
+    stOnly("st-mis"); $("mis-ads-v").textContent = ""; $("mis-spin-v").textContent = "";
+    $("mis-ads").classList.toggle("hide", !HAS_ADS);
+    var r1 = starsReq("airdrop");
+    if (r1) r1.then(function (d) { if (d && d.ok) { $("mis-ads-v").textContent = d.done + " / " + d.limit; $("mis-ads-s").textContent = "+" + d.per + " 🪙 for each ad · " + d.limit + " ads a day"; } }).catch(function () {});
+    var r2 = starsReq("spin");
+    if (r2) r2.then(function (d) { if (d && d.ok) $("mis-spin-v").textContent = d.spins + (d.spins === 1 ? " spin" : " spins"); }).catch(function () {});
+  }
+  var spin = { st: null, busy: false, rot: 0, timer: 0, built: false };
+  var SPIN_COLORS = ["#ffd166", "#06d6a0", "#118ab2", "#ef476f", "#8b5cf6", "#f97316"];
+  function spinBuild(prizes) {
+    var w = $("sp-wheel"), n = prizes.length, ns = "http://www.w3.org/2000/svg", R = 100;
+    var svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "-100 -100 200 200");
+    for (var i = 0; i < n; i++) {
+      var a0 = (i - 0.5) * 360 / n, a1 = (i + 0.5) * 360 / n;
+      var p = function (a) { var r = (a - 90) * Math.PI / 180; return (R * Math.cos(r)).toFixed(2) + " " + (R * Math.sin(r)).toFixed(2); };
+      var path = document.createElementNS(ns, "path");
+      path.setAttribute("d", "M0 0 L" + p(a0) + " A" + R + " " + R + " 0 0 1 " + p(a1) + " Z");
+      path.setAttribute("fill", SPIN_COLORS[i % SPIN_COLORS.length]); path.setAttribute("stroke", "#fff"); path.setAttribute("stroke-width", "1.5");
+      svg.appendChild(path);
+      var t = document.createElementNS(ns, "text");
+      t.setAttribute("x", "0"); t.setAttribute("y", "-62"); t.setAttribute("text-anchor", "middle"); t.setAttribute("dominant-baseline", "middle");
+      t.setAttribute("transform", "rotate(" + (i * 360 / n) + ")"); t.setAttribute("fill", "#fff"); t.setAttribute("font-size", "19"); t.setAttribute("font-weight", "800");
+      t.setAttribute("style", "paint-order:stroke;stroke:rgba(0,0,0,.28);stroke-width:2.5px");
+      t.textContent = String(prizes[i]); svg.appendChild(t);
+      var c;
+      c = document.createElementNS(ns, "image"); c.setAttribute("href", "assets/city-coin-v2.png"); c.setAttribute("x", "-8"); c.setAttribute("y", "-50"); c.setAttribute("width", "16"); c.setAttribute("height", "16");
+      c.setAttribute("transform", "rotate(" + (i * 360 / n) + ")"); svg.appendChild(c);
+    }
+    w.textContent = ""; w.appendChild(svg); spin.built = true;
+  }
+  function spMsg(t, kind) { var m = $("sp-msg2"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
+  function spinRender() {
+    var st = spin.st, go = $("sp-go");
+    clearTimeout(spin.timer);
+    if (!inTg && !getSession()) { $("sp-count").textContent = "Open Group City in Telegram to spin."; go.disabled = true; return; }
+    if (!st) { $("sp-count").textContent = "Loading…"; go.disabled = true; return; }
+    if (!spin.built && st.prizes) spinBuild(st.prizes);
+    $("sp-count").textContent = st.spins > 0 ? (st.spins + (st.spins === 1 ? " spin" : " spins") + " left" + (st.free ? " · today's free spin is ready" : "")) : "No spins left · spin ads today: " + st.ad_done + " / " + st.ad_limit;
+    if (spin.busy) { go.disabled = true; return; }
+    if (st.spins > 0) { go.disabled = false; go.textContent = st.free ? "Spin · Free" : "Spin"; return; }
+    if (!HAS_ADS || !inTg) { go.disabled = true; go.textContent = "Come back tomorrow"; return; }
+    if (st.ad_done >= st.ad_limit) { go.disabled = true; go.textContent = "Come back tomorrow"; return; }
+    var left = st.next_at ? st.next_at - Date.now() : 0;
+    if (left > 0) { go.disabled = true; go.textContent = "Next ad in " + Math.ceil(left / 1000) + "s"; spin.timer = setTimeout(spinRender, 1000); return; }
+    go.disabled = false; go.textContent = "📺 Watch ad for a spin";
+  }
+  function spinSet(d) {
+    if (typeof d.balance === "number") setBal(d.balance);
+    if (d.prizes) spin.st = { prizes: d.prizes, spins: d.spins, free: d.free, ad_done: d.ad_done, ad_limit: d.ad_limit, next_at: d.next_at };
+  }
+  function openSpin() {
+    stOnly("st-spin"); spMsg(""); spin.st = null; spinRender();
+    var req = starsReq("spin");
+    if (!req) return;
+    req.then(function (d) {
+      if (starsAuthLost(d)) return;
+      if (!d.ok) { spMsg(d.message || "Lucky Spin is not available right now.", "err"); return; }
+      spinSet(d); spinRender();
+    }).catch(function () { spMsg("Couldn't connect. Check your connection.", "err"); });
+    if (HAS_ADS && inTg) preloadAds();
+  }
+  function spinPlay() {
+    var req = starsReq("spinplay");
+    if (!req) return;
+    spin.busy = true; spMsg(""); spinRender();
+    req.then(function (d) {
+      if (starsAuthLost(d)) { spin.busy = false; return; }
+      if (!d.ok) { spin.busy = false; spinSet(d); spMsg(d.message || "Couldn't spin. Please try again.", "err"); spinRender(); return; }
+      var n = (spin.st && spin.st.prizes ? spin.st.prizes.length : 6), seg = 360 / n;
+      var jitter = (Math.random() - 0.5) * seg * 0.6;
+      var target = 360 * 6 - d.index * seg + jitter;
+      spin.rot = spin.rot - (spin.rot % 360) + target;
+      var bal = d.balance; d.balance = undefined; spinSet(d);   // show the new balance after the wheel stops
+      $("sp-wheel").style.transform = "rotate(" + spin.rot + "deg)";
+      setTimeout(function () {
+        spin.busy = false; if (typeof bal === "number") setBal(bal);
+        spMsg("🎉 You won " + d.prize + " 🪙!", "okm");
+        celebrate(d.prize);
+        try { tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
+        spinRender();
+      }, 4400);
+    }).catch(function () { spin.busy = false; spMsg("Couldn't connect. Check your connection.", "err"); spinRender(); });
+  }
+  // Congratulations pop-up with confetti after a Lucky Spin win (bigger burst for bigger prizes)
+  function celebrate(prize) {
+    var old = $("gc-cele"); if (old) old.remove();
+    var big = prize >= 10;
+    var ov = el("div", "cele" + (big ? " big" : "")); ov.id = "gc-cele"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-live", "assertive");
+    var cv = document.createElement("canvas"); cv.className = "celecv"; ov.appendChild(cv);
+    var card = el("div", "celecard");
+    var ico = el("div", "celeico"); ico.innerHTML = '<svg viewBox="0 0 24 24"><use href="#gc-coin"/></svg>'; card.appendChild(ico);
+    card.appendChild(el("div", "celet", big ? "🎉 JACKPOT! 🎉" : "Congratulations 🎉"));
+    var amt = el("div", "celeamt"); amt.textContent = "+" + prize; card.appendChild(amt);
+    card.appendChild(el("div", "celes", "City Coins added to your balance"));
+    var ok = el("button", "stok celeok", "Collect"); ok.type = "button"; card.appendChild(ok);
+    ov.appendChild(card); document.body.appendChild(ov);
+    try { tg.HapticFeedback && tg.HapticFeedback.impactOccurred(big ? "heavy" : "medium"); } catch (e) {}
+    var ctx = cv.getContext("2d"), W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2), parts = [], raf = 0, t0 = Date.now();
+    function size() { W = window.innerWidth; H = window.innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    size();
+    var COLS = ["#ffd34e", "#f5a623", "#ef476f", "#06d6a0", "#118ab2", "#8b5cf6", "#ffffff"];
+    function burst(x, y, n) {
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 8;
+        parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 6, s: 5 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4,
+          c: COLS[(Math.random() * COLS.length) | 0], coin: Math.random() < (big ? 0.3 : 0.15), life: 0 });
+      }
+    }
+    var n = big ? 160 : 90;
+    burst(W * 0.5, H * 0.42, n);
+    setTimeout(function () { burst(W * 0.15, H * 0.75, n / 2); burst(W * 0.85, H * 0.75, n / 2); }, 250);
+    if (big) setTimeout(function () { burst(W * 0.5, H * 0.3, n); }, 700);
+    function frame() {
+      ctx.clearRect(0, 0, W, H);
+      for (var i = parts.length - 1; i >= 0; i--) {
+        var p = parts[i]; p.life++;
+        p.vy += 0.22; p.vx *= 0.985; p.vy *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        if (p.y > H + 30 || p.life > 260) { parts.splice(i, 1); continue; }
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        if (p.coin) { if (COIN_IMG.complete && COIN_IMG.naturalWidth) ctx.drawImage(COIN_IMG, -p.s, -p.s, p.s * 2, p.s * 2); else { ctx.fillStyle = "#f5b72a"; ctx.beginPath(); ctx.arc(0, 0, p.s * 0.9, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "#c97a0c"; ctx.lineWidth = 1.5; ctx.stroke(); } }
+        else { ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); }
+        ctx.restore();
+      }
+      if (parts.length || Date.now() - t0 < 1200) raf = requestAnimationFrame(frame);
+    }
+    if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) raf = requestAnimationFrame(frame);
+    requestAnimationFrame(function () { ov.classList.add("on"); });
+    function close() { cancelAnimationFrame(raf); ov.classList.remove("on"); setTimeout(function () { ov.remove(); }, 250); }
+    ok.onclick = close;
+    ov.addEventListener("click", function (e) { if (e.target === ov || e.target === cv) close(); });
+  }
+  function spinAdThenCredit() {
+    spin.busy = true; spMsg(""); $("sp-go").textContent = "Loading ad…"; spinRender();
+    showRewardAd().then(function () {
+      var req = starsReq("spinad");
+      if (!req) throw { description: "login" };
+      return req.catch(function () { return { ok: false, error: "network", message: "Ad watched, but the spin couldn't be saved. Check your connection." }; }).then(function (d) {
+        spin.busy = false;
+        if (starsAuthLost(d)) return;
+        spinSet(d);
+        if (d.ok) spMsg("+1 spin! Tap Spin.", "okm"); else spMsg((d.message || "Couldn't add the spin. Please try again.") + (d.error ? " (" + d.error + ")" : ""), "err");
+        spinRender();
+      });
+    }).catch(function (r) {
+      spin.busy = false;
+      spMsg(adFailMsg(r, "a spin"), "err");
+      spinRender();
+    });
+  }
+  $("sp-go").onclick = function () {
+    var st = spin.st; if (!st || spin.busy) return;
+    if (st.spins > 0) spinPlay(); else spinAdThenCredit();
+  };
+  $("mis-ads").onclick = function () { openDrop(); };
+  $("mis-spin").onclick = function () { openSpin(); };
 
   // ---------- wallet: History ----------
   function hDate(ts) {
@@ -869,7 +1253,7 @@
     return M[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== new Date().getFullYear() ? ", " + d.getFullYear() : "") + " · " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
   }
   function peerLabel(p) { return p ? (p.username ? "@" + p.username : String(p.name || ("User " + p.id))) : "someone"; }
-  var H_ICON = { topup: "M12 5v14M5 12h14", promote: "M4 10v4h3l6 4V6L7 10zM16.5 9a4 4 0 010 6", promote_refund: "M9 14 4 9l5-5M4 9h11a5 5 0 010 10h-2", refund: "M9 14 4 9l5-5M4 9h11a5 5 0 010 10h-2", refund_undo: "M15 14l5-5-5-5M20 9H9a5 5 0 000 10h2", airdrop: "M3.5 10.5a8.5 7 0 0117 0M3.5 10.5 10 17M20.5 10.5 14 17M12 10.5V17M9.5 17h5v4h-5z", other: "M12 7v5l3 2" };
+  var H_ICON = { topup: "M12 5v14M5 12h14", promote: "M4 10v4h3l6 4V6L7 10zM16.5 9a4 4 0 010 6", promote_refund: "M9 14 4 9l5-5M4 9h11a5 5 0 010 10h-2", refund: "M9 14 4 9l5-5M4 9h11a5 5 0 010 10h-2", refund_undo: "M15 14l5-5-5-5M20 9H9a5 5 0 000 10h2", airdrop: "M3.5 10.5a8.5 7 0 0117 0M3.5 10.5 10 17M20.5 10.5 14 17M12 10.5V17M9.5 17h5v4h-5z", spin: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4", other: "M12 7v5l3 2" };
   function hIcon(type) {
     var ns = "http://www.w3.org/2000/svg", w = el("span", "hic hic-" + type);
     var sv = document.createElementNS ? document.createElementNS(ns, "svg") : el("svg"); sv.setAttribute("viewBox", "0 0 24 24"); sv.setAttribute("aria-hidden", "true");
@@ -886,6 +1270,7 @@
       case "sent": return "Sent to " + peerLabel(it.peer);
       case "received": return "Received from " + peerLabel(it.peer);
       case "airdrop": return "Reward · watched ad";
+      case "spin": return "Lucky Spin";
     }
     return "Balance change";
   }
@@ -2794,9 +3179,9 @@
   $("st-back").onclick = stBack;
   $("st-a-send").onclick = function () { sdReset(""); stOnly("st-send"); };
   $("st-a-recv").onclick = function () { stOnly("st-recv"); rcMsg("", ""); renderRecv(); };
-  $("st-a-drop").onclick = openDrop;
-  $("rwd-go").onclick = function () { openStars(); openDrop(); };   // 1-tap Reward entry on the Groups tab
-  if (!AD_BLOCK) $("rwd-card").classList.add("hide");
+  $("st-a-drop").onclick = openMissions;
+  $("rwd-go").onclick = function () { openStars(); openMissions(); };   // 1-tap Missions entry on the Groups tab
+  // Missions card stays: Lucky Spin works even without an ad network
   $("dr-go").onclick = watchAd;
   $("st-a-buy").onclick = function () { stars.need = 0; stars.pick = 0; stMsg("", ""); stOnly("st-body"); renderPacks(); };
   $("sd-to").addEventListener("input", function () { sdLookup(false); });

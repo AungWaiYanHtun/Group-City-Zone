@@ -775,3 +775,59 @@ html[data-tsize="large"] body{zoom:1.12}
 .swatches{display:flex;flex-wrap:wrap;gap:10px;padding:10px 16px 12px}
 .swatches button{width:34px;height:34px;border-radius:50%;border:0;background:var(--sw);cursor:pointer;box-shadow:0 0 0 2px var(--card)}
 .swatches button.on{box-shadow:0 0 0 3px var(--card),0 0 0 5.5px var(--sw)}
+
+/* ---------- Missions + Lucky Spin ---------- */
+.mislist{margin:14px 16px 6px;background:var(--sec);border-radius:16px;overflow:hidden}
+.misrow{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:var(--text);font:inherit;text-align:left;padding:14px 12px 14px 14px;cursor:pointer}
+.misrow+.misrow{border-top:1px solid var(--sep)}
+.misic{flex:none;width:42px;height:42px;border-radius:12px;background:var(--pillbg);display:flex;align-items:center;justify-content:center;font-size:22px}
+.mismid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mismid b{font-size:16px;font-weight:600}
+.mismid span{font-size:13.5px;color:var(--hint)}
+.misv{flex:none;font-size:14px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.misrow .chev{flex:none;width:18px;height:18px;fill:none;stroke:var(--hint);stroke-width:2}
+.wheelbox{position:relative;width:280px;height:280px;margin:22px auto 6px}
+.wheel{width:100%;height:100%;border-radius:50%;box-shadow:0 0 0 6px #f5b72a,0 0 0 9px #c97a0c,0 8px 24px rgba(0,0,0,.25);transition:transform 4.2s cubic-bezier(.12,.7,.08,1)}
+.wheel svg{width:100%;height:100%}
+.wpin{position:absolute;left:50%;top:-14px;z-index:2;width:0;height:0;margin-left:-14px;border-left:14px solid transparent;border-right:14px solid transparent;border-top:28px solid #e8402f;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.whub{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center}
+.whub svg{width:46px;height:46px}
+@media (prefers-reduced-motion:reduce){.wheel{transition-duration:.8s}}
+
+/* ---------- Congratulations pop-up (Lucky Spin win) ---------- */
+.cele{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);opacity:0;transition:opacity .25s}
+.cele.on{opacity:1}
+.celecv{position:absolute;inset:0;width:100%;height:100%;pointer-events:auto}
+.celecard{position:relative;z-index:1;width:min(300px,82vw);padding:26px 18px 14px;border-radius:24px;text-align:center;background:var(--bg);color:var(--text);box-shadow:0 18px 50px rgba(0,0,0,.35);transform:scale(.6);transition:transform .45s cubic-bezier(.2,1.6,.4,1)}
+.cele.on .celecard{transform:scale(1)}
+.celeico{width:84px;height:84px;margin:-66px auto 8px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(245,166,35,.55);animation:celespin 1.2s ease-out}
+.celeico svg{width:72px;height:72px}
+.celet{font-size:22px;font-weight:800;background:linear-gradient(90deg,#f5a623,#ef476f,#8b5cf6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.celeamt{margin-top:6px;font-size:46px;font-weight:900;color:#f5a623;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 #c97a0c33;animation:celepop .6s .2s both cubic-bezier(.2,1.8,.4,1)}
+.cele.big .celeamt{font-size:58px}
+.celes{font-size:14px;color:var(--hint)}
+.celeok{width:100%;margin:16px 0 4px}
+@keyframes celespin{from{transform:rotateY(0) scale(.4)}to{transform:rotateY(720deg) scale(1)}}
+@keyframes celepop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+
+/* ---------- admin: edit categories ---------- */
+.cathead{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+.field .cathead span{margin-bottom:0}
+.cathead .link{font-size:13px}
+.cated{margin:0 0 14px;padding:12px;border-radius:14px;background:var(--bg);border:1.5px dashed var(--accent)}
+.catedt{font-weight:700;font-size:15px;margin-bottom:10px}
+.catedt small{font-weight:400;color:var(--hint)}
+.cerow{display:flex;gap:8px;margin-bottom:8px}
+.cerow input{flex:1;min-width:0;background:var(--sec);border:1.5px solid var(--sep);border-radius:10px;color:var(--text);font:inherit;font-size:15px;padding:9px 10px;outline:0}
+.cerow input:focus{border-color:var(--accent)}
+.cedel{flex:none;width:40px;border:0;border-radius:10px;background:color-mix(in srgb,#e5534b 14%,transparent);color:#e5534b;font-size:17px;cursor:pointer}
+.cedbtns{display:flex;gap:8px;margin-top:10px}
+.cebtn{flex:1;height:40px;border:0;border-radius:10px;background:var(--sec);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.cebtn.pri{background:var(--btn);color:var(--btnt)}
+.cebtn:disabled{opacity:.55}
+.cenote{margin-top:8px;font-size:12px;color:var(--hint)}
+
+/* City Coin logo in place of the 🪙 emoji and in the wallet card */
+.wlogo img{width:100%;height:100%;display:block;object-fit:contain}
+.wlogo{filter:drop-shadow(0 3px 8px rgba(0,40,120,.35))}
+img.ci{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;margin:0 .08em;object-fit:contain}
