@@ -22,7 +22,8 @@
   function lsSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
   // Settings extras (this device only): colour preset (gc_preset), font (gc_font), accent colour (gc_accent), text size (gc_tsize)
   var PRESETS = { day: { dark: false, bg: "#eef4fb" }, night: { dark: true, bg: "#0b0f17" }, ocean: { dark: true, bg: "#06222b" },
-    sunset: { dark: false, bg: "#fff3ea" }, forest: { dark: true, bg: "#0f1a14" } };
+    sunset: { dark: false, bg: "#fff3ea" }, forest: { dark: true, bg: "#0f1a14" },
+    lavender: { dark: false, bg: "#f4f0ff" }, sakura: { dark: false, bg: "#fff1f5" }, mint: { dark: false, bg: "#eefaf5" }, galaxy: { dark: true, bg: "#120b24" }, coffee: { dark: true, bg: "#1c1410" }, gold: { dark: true, bg: "#0d0c0a" } };
   var FONTS = { inter: ["Inter", "Inter:wght@400;500;600;700"], poppins: ["Poppins", "Poppins:wght@400;500;600;700"],
     rounded: ["Nunito", "Nunito:wght@400;500;600;700"], comfortaa: ["Comfortaa", "Comfortaa:wght@400;500;600;700"], serif: ["Georgia,'Noto Serif',serif", ""] };
   function presetPref() { var v = lsGet("gc_preset"); return PRESETS[v] ? v : "classic"; }
