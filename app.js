@@ -24,20 +24,73 @@
   var PRESETS = { day: { dark: false, bg: "#f2f7ff" }, night: { dark: true, bg: "#0a0e1a" }, ocean: { dark: true, bg: "#05202b" },
     sunset: { dark: false, bg: "#fff4ec" }, forest: { dark: true, bg: "#0d1912" },
     lavender: { dark: false, bg: "#f4f0ff" }, sakura: { dark: false, bg: "#fff1f5" }, mint: { dark: false, bg: "#eefaf5" }, galaxy: { dark: true, bg: "#120b24" }, coffee: { dark: true, bg: "#1c1410" }, gold: { dark: true, bg: "#0d0c0a" } };
-  var FONTS = { inter: ["Inter", "Inter:wght@400;500;600;700"], poppins: ["Poppins", "Poppins:wght@400;500;600;700"],
-    rounded: ["Nunito", "Nunito:wght@400;500;600;700"], comfortaa: ["Comfortaa", "Comfortaa:wght@400;500;600;700"], serif: ["Georgia,'Noto Serif',serif", ""] };
+  // Font = Unicode letter styles (𝓢𝓬𝓻𝓲𝓹𝓽, 𝐁𝐨𝐥𝐝, 𝔻𝕠𝕦𝕓𝕝𝕖 …). Only A–Z, a–z, 0–9 change; Myanmar text, emoji, inputs stay as they are.
+  // each style: [A, a, 0] code-point starts, or a function for irregular sets
+  var FONTS = { script: [0x1D4D0, 0x1D4EA, 0], bolditalic: [0x1D468, 0x1D482, 0], bold: [0x1D400, 0x1D41A, 0x1D7CE], sansbi: [0x1D63C, 0x1D656, 0],
+    double: [0x1D538, 0x1D552, 0x1D7D8], fraktur: [0x1D56C, 0x1D586, 0], wide: [0xFF21, 0xFF41, 0xFF10], circle: [0x24B6, 0x24D0, 0],
+    bubble: [0x1F150, 0x1F150, 0], smallcaps: "smallcaps" };
+  var FX_DOUBLE = { C: "ℂ", H: "ℍ", N: "ℕ", P: "ℙ", Q: "ℚ", R: "ℝ", Z: "ℤ" };
+  var FX_SMALL = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ";
+  function fxText(s, f) {
+    var F = FONTS[f]; if (!F || !s) return s;
+    return s.replace(/[A-Za-z0-9]/g, function (ch) {
+      var c = ch.charCodeAt(0), up = c < 91 && c > 64, lo = c > 96, dg = c < 58;
+      if (F === "smallcaps") return lo ? FX_SMALL.charAt(c - 97) : ch;
+      if (f === "double" && FX_DOUBLE[ch]) return FX_DOUBLE[ch];
+      if (dg) return F[2] ? String.fromCodePoint(F[2] + c - 48) : ch;
+      return String.fromCodePoint((up ? F[0] : F[1]) + (up ? c - 65 : c - 97));
+    });
+  }
+  // Title decoration around "Group City" (gc_deco)
+  var DECOS = { none: ["", ""], royal: ["꧁༺ ", " ༻꧂"], heart: ["♡ ", " ♡"], bracket: ["『", "』"], hearts: ["♥︎ ", " ♥︎"], sparkle: ["✧･ﾟ: ✧ ", " ✧:･ﾟ✧"] };
+  function decoPref() { var v = lsGet("gc_deco"); return DECOS[v] ? v : "none"; }
   function presetPref() { var v = lsGet("gc_preset"); return PRESETS[v] ? v : "classic"; }
   lsSet(THKEY_OLD, "");   // the System / Light / Dark switch was removed from Settings: Classic always follows Telegram / the device
   function fontPref() { var v = lsGet("gc_font"); return FONTS[v] ? v : "system"; }
   function accentPref() { var v = lsGet("gc_accent"); return /^#[0-9a-f]{6}$/i.test(v) ? v : ""; }
   function tsizePref() { var v = lsGet("gc_tsize"); return v === "small" || v === "large" ? v : "default"; }
+  // restyle every text node on the page; the original text is kept on the node so a style change (or Normal) restores it
+  var FX_SKIP = { INPUT: 1, TEXTAREA: 1, SCRIPT: 1, STYLE: 1, CODE: 1, svg: 1, SVG: 1 };
+  var fxObs = null;
+  function fxSkip(n) { for (var p = n.parentNode; p && p !== document.body; p = p.parentNode) { if (FX_SKIP[p.nodeName] || (p.hasAttribute && p.hasAttribute("data-raw"))) return true; } return false; }
+  function fxNode(t, f) {
+    var cur = t.nodeValue, raw = (t.__gcRaw != null && cur === t.__gcOut) ? t.__gcRaw : cur;
+    var out = f === "system" ? raw : fxText(raw, f);
+    t.__gcRaw = raw; t.__gcOut = out;
+    if (cur !== out) t.nodeValue = out;
+  }
+  function fxWalk(root, f) {
+    if (!root) return;
+    if (root.nodeType === 3) { if (!fxSkip(root)) fxNode(root, f); return; }
+    if (root.nodeType !== 1 || FX_SKIP[root.nodeName] || (root.hasAttribute && root.hasAttribute("data-raw"))) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), t;
+    while ((t = w.nextNode())) { if (!fxSkip(t)) fxNode(t, f); }
+  }
+  function fxApply() {
+    if (!document.body) { document.addEventListener("DOMContentLoaded", fxApply); return; }
+    var f = fontPref(), hn = document.getElementById("hd-name");
+    if (hn) { var d = DECOS[decoPref()]; hn.textContent = d[0] + "Group City" + d[1]; }
+    fxWalk(document.body, f);
+    if (!fxObs && window.MutationObserver) {
+      fxObs = new MutationObserver(function (recs) {
+        var ff = fontPref();
+        recs.forEach(function (r) {
+          if (r.type === "characterData") { if (!fxSkip(r.target)) fxNode(r.target, ff); }
+          else Array.prototype.forEach.call(r.addedNodes, function (n) { fxWalk(n, ff); });
+        });
+      });
+      fxObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+  }
+  function rawText(e) {   // an element's text as written in code, whatever font style is on
+    var s = "", w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, null), t;
+    while ((t = w.nextNode())) s += (t.__gcRaw != null && t.nodeValue === t.__gcOut) ? t.__gcRaw : t.nodeValue;
+    return s;
+  }
   function applyLook() {
     var root = document.documentElement, f = fontPref(), a = accentPref(), t = tsizePref();
-    if (FONTS[f] && FONTS[f][1] && !document.getElementById("gcf-" + f)) {
-      var l = document.createElement("link"); l.id = "gcf-" + f; l.rel = "stylesheet";
-      l.href = "https://fonts.googleapis.com/css2?family=" + FONTS[f][1] + "&display=swap"; document.head.appendChild(l);
-    }
-    if (f === "system") root.style.removeProperty("--gcfont"); else root.style.setProperty("--gcfont", FONTS[f][0]);
+    root.style.removeProperty("--gcfont");
+    fxApply();
     if (t === "default") root.removeAttribute("data-tsize"); else root.setAttribute("data-tsize", t);
     var dark = root.classList.contains("dark");
     ["--accent", "--btn", "--link", "--pillbg", "--bout", "--btimeout"].forEach(function (k) { root.style.removeProperty(k); });
@@ -678,7 +731,7 @@
     CATS.forEach(function (c) {
       var b = el("button", "catb" + (c === prCat ? " on" : ""), c); b.type = "button";
       b.setAttribute("role", "radio"); b.setAttribute("aria-checked", c === prCat ? "true" : "false");
-      b.onclick = function () { prCat = c; box.classList.remove("need"); catPicker(); if ($("pr-msg").textContent === "Choose a category") msg("", ""); };
+      b.onclick = function () { prCat = c; box.classList.remove("need"); catPicker(); if (rawText($("pr-msg")) === "Choose a category") msg("", ""); };
       box.appendChild(b);
     });
   }
@@ -2686,7 +2739,7 @@
     box.classList.toggle("hide", !bio && !uname);
     var cl = $("pf-chatlogin"); cl.textContent = ""; cl.classList.add("hide");
     if (!inTg && !c) { cl.classList.remove("hide"); loginPanel(cl, { id: "login-pfchat", title: "Turn on chat", hint: "Log in with Telegram once more to use Messages, Support, Edit Info and My Day." }); }
-    if (c && $("pf-msg").textContent === "Log in with Telegram below first.") pfMsg("");
+    if (c && rawText($("pf-msg")) === "Log in with Telegram below first.") pfMsg("");
     loadBalance();
     if (!mineLoaded) loadMine();
     if (c) { loadMyProfile(false); loadStories(false); }
@@ -2819,6 +2872,7 @@
     var pr = presetPref(), P = PRESETS[pr];
     markOn("set-preset", "data-preset", pr);
     markOn("set-font", "data-font", fontPref());
+    markOn("set-deco", "data-deco", decoPref());
     markOn("set-accent", "data-accent", accentPref());
     markOn("set-tsize", "data-tsize", tsizePref());
   }
@@ -2833,6 +2887,8 @@
     var v = b.getAttribute("data-preset"); lsSet("gc_preset", PRESETS[v] ? v : ""); if (!PRESETS[v]) lsSet(THKEY, ""); applyTheme(); themeUi(); }; });
   Array.prototype.forEach.call($("set-font").children, function (b) { b.onclick = function () {
     var v = b.getAttribute("data-font"); lsSet("gc_font", FONTS[v] ? v : ""); applyLook(); themeUi(); }; });
+  Array.prototype.forEach.call($("set-deco").children, function (b) { b.onclick = function () {
+    var v = b.getAttribute("data-deco"); lsSet("gc_deco", DECOS[v] && v !== "none" ? v : ""); fxApply(); themeUi(); }; });
   Array.prototype.forEach.call($("set-accent").children, function (b) { b.onclick = function () {
     lsSet("gc_accent", b.getAttribute("data-accent") || ""); applyLook(); themeUi(); }; });
   Array.prototype.forEach.call($("set-tsize").children, function (b) { b.onclick = function () {

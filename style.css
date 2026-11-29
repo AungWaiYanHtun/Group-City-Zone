@@ -858,3 +858,4 @@ html[data-preset="gold"]{--bg:#0d0c0a;--card:#17150f;--sec:#080706;--text:#f5efe
   --btn:#d4af37;--btnt:#fff;--accent:#e2bd45;--link:#ecc95a;--pillbg:rgba(212,175,55,.18);--navbg:rgba(23,21,15,.97);--floatbg:#1d1a12;
   --bin:#1a1811;--bout:#4a3d14;--bouttext:#fff;--btimeout:rgba(245,230,180,.7);--wall1:#080706;--wall2:#15130c;--wall3:#0f0e09;--wallink:rgba(255,255,255,.05);--sbar:#211e15}
 .pv-gold{background:linear-gradient(160deg,#2a2412,#0d0c0a 60%)}.pv-gold i{background:rgba(226,189,69,.18)}.pv-gold b{background:#e2bd45}
+.dcard{width:110px}.faa.dsm{font-size:15px;white-space:nowrap}
