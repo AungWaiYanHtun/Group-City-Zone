@@ -909,13 +909,23 @@
     return drop.ts;
   }
   // TADS fullscreen: resolves ONLY on onShowReward (ad watched to the end). No reward for clicks (onClickReward is never set).
+  // TADS fires onShowReward ~1 s after the ad appears (an impression, not a full watch).
+  // So the coin is only given when the ad is CLOSED after at least TADS_MIN_MS of viewing.
+  var TADS_MIN_MS = 10000;
+  function tadsFill(n) {   // make TADS' overlay host cover the whole screen (black sides, centred)
+    try {
+      if (n.tagName !== "DIV" || n.id || n.className) return;
+      n.style.cssText = "position:fixed;inset:0;z-index:2147483646;background:#000;display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;height:100dvh";
+    } catch (e) {}
+  }
   function showTads() {
     if (drop.tp) return Promise.reject({ reason: "already_showing" });
     return loadTads().then(function (T) {
       return new Promise(function (ok, no) {
-        var cur = { done: false, rewarded: false }, poll = 0, guard = 0;
+        var cur = { done: false, imp: false, t0: 0 }, poll = 0, guard = 0, seen = false;
         function end(fn, v) { if (cur.done) return; cur.done = true; clearInterval(poll); clearTimeout(guard); drop.tp = null; fn(v); }
-        cur.ok = function () { cur.rewarded = true; setTimeout(function () { end(ok); }, 200); };
+        function watched() { return cur.imp && cur.t0 && (Date.now() - cur.t0) >= TADS_MIN_MS; }
+        cur.ok = function () { cur.imp = true; if (!cur.t0) cur.t0 = Date.now() - 1000; };   // impression only — wait for close
         cur.none = function () { end(no, { reason: "no_fill" }); };
         drop.tp = cur;
         if (!drop.tc) {
@@ -926,22 +936,25 @@
           });
         }
         var before = Array.prototype.slice.call(document.body.children);
+        function liveNodes() {
+          return Array.prototype.slice.call(document.body.children).filter(function (n) {
+            if (before.indexOf(n) >= 0 || n.tagName === "SCRIPT") return false;
+            var cs = getComputedStyle(n); return cs.display !== "none" && cs.visibility !== "hidden";
+          });
+        }
         var p; try { p = drop.tc.showAd(); } catch (e) { return end(no, { reason: "error" }); }
-        Promise.resolve(p).then(function () {
+        setTimeout(function () { if (!cur.shown && !seen && !cur.imp) end(no, { reason: "no_fill" }); }, 20000);   // TADS never answered in 20 s → no ad
+        poll = setInterval(function () {
           if (cur.done) return;
-          // watch the overlay TADS added; when it is gone and no reward came, the ad was closed early
-          var added = Array.prototype.slice.call(document.body.children).filter(function (n) { return before.indexOf(n) < 0 && n.tagName !== "SCRIPT"; });
-          var seen = added.length > 0;
-          poll = setInterval(function () {
-            if (cur.done || cur.rewarded) return;
-            var live = Array.prototype.slice.call(document.body.children).filter(function (n) {
-              if (before.indexOf(n) >= 0 || n.tagName === "SCRIPT") return false;
-              var cs = getComputedStyle(n); return cs.display !== "none" && cs.visibility !== "hidden";
-            });
-            if (live.length) { seen = true; return; }
-            if (seen && !cur.closing) { cur.closing = true; setTimeout(function () { if (!cur.rewarded) end(no, { reason: "closed_early" }); }, 1200); }
-          }, 500);
-          guard = setTimeout(function () { if (!cur.rewarded) end(no, { reason: seen ? "closed_early" : "timeout" }); }, 120000);
+          var live = liveNodes();
+          if (live.length) { if (!seen) { seen = true; cur.t0 = cur.t0 || Date.now(); } live.forEach(tadsFill); cur.gone = 0; return; }
+          if (!seen) return;
+          cur.gone = (cur.gone || 0) + 1;
+          if (cur.gone >= 2) end(watched() ? ok : no, watched() ? undefined : { reason: "closed_early" });   // overlay gone ~0.6 s
+        }, 300);
+        Promise.resolve(p).then(function () {
+          cur.shown = true;
+          guard = setTimeout(function () { end(watched() ? ok : no, watched() ? undefined : { reason: seen ? "closed_early" : "timeout" }); }, 180000);
         }, function (err) {
           var m = String((err && (err.message || err)) || "");
           end(no, { reason: /too many/i.test(m) ? "too_many" : /no ads/i.test(m) ? "no_fill" : (m.slice(0, 30) || "error") });
@@ -949,6 +962,7 @@
       });
     });
   }
+
   // resolves only when Monetag says the view counted (reward_event_type "valued"); the promise also resolves on an early close
   function showMonetag() {
     return loadMonetag().then(function (show) {
