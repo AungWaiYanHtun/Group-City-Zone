@@ -1168,7 +1168,7 @@
 
   // ---------- wallet: Missions (Reward ads + Lucky Spin) ----------
   // ---------- join missions: join the channel / group → +5 City Coins once (the worker checks membership) ----------
-  var jm = { list: [], admin: false, cfg: null, opened: {}, busy: false };
+  var jm = { list: [], admin: false, cfg: null, opened: {}, busy: false, checking: "", pending: "" };
   var JM_TXT = { channel: ["📢", "Join our channel"], group: ["👥", "Join our group"] };
   function jmRender() {
     ["mis-jm", "sp-jm"].forEach(function (id) {
@@ -1177,10 +1177,10 @@
         var T = JM_TXT[it.k] || ["⭐", "Join"];
         var r = el("div", "misrow jmrow"), ic = el("span", "misic", T[0]), mid = el("span", "mismid");
         mid.appendChild(el("b", null, T[1])); mid.appendChild(el("span", null, "@" + it.chat + " · +" + it.reward + " 🪙 one time"));
-        var b = el("button", "jmbtn" + (it.done ? " done" : ""), it.done ? "✓ Done" : (jm.opened[it.k] ? "Check" : "Join")); b.type = "button";
+        var b = el("button", "jmbtn" + (it.done ? " done" : ""), it.done ? "✓ Done" : (jm.checking === it.k ? "Checking…" : (jm.opened[it.k] ? "Check" : "Join"))); b.type = "button";
         b.disabled = !!it.done || jm.busy;
         b.onclick = function () {
-          if (!jm.opened[it.k]) { jm.opened[it.k] = 1; open(it.url); jmRender(); return; }
+          if (!jm.opened[it.k]) { jm.opened[it.k] = 1; jm.pending = it.k; open(it.url); jmRender(); return; }   // checked when the user comes back
           jmCheck(it.k);
         };
         r.appendChild(ic); r.appendChild(mid); r.appendChild(b); box.appendChild(r);
@@ -1199,15 +1199,24 @@
   function jmLoad() { var r = starsReq("joinmis"); if (r) r.then(jmSet).catch(function () {}); }
   function jmCheck(k) {
     var r = starsReq("joinmis", { act: "check", k: k }); if (!r) return;
-    jm.busy = true; jmRender();
+    jm.busy = true; jm.checking = k; jmRender();
     r.then(function (d) {
-      jm.busy = false;
+      jm.busy = false; jm.checking = "";
       if (starsAuthLost(d)) return;
       if (!d.ok) { jmRender(); if (typeof spMsg === "function" && !$("st-spin").classList.contains("hide")) spMsg(d.message || "Couldn't check. Try again.", "err"); else alertMsg(d.message || "Couldn't check. Try again."); return; }
       jmSet(d);
       if (d.paid) celebrate(d.paid, { title: "Mission complete 🎉", sub: "City Coins added to your balance", btn: "Collect" });
-    }).catch(function () { jm.busy = false; jmRender(); alertMsg("Couldn't connect. Check your connection."); });
+    }).catch(function () { jm.busy = false; jm.checking = ""; jmRender(); alertMsg("Couldn't connect. Check your connection."); });
   }
+  // back from the channel / group → check right away (coins only when the worker sees the user joined)
+  function jmBack() {
+    if (!jm.pending || document.hidden) return;
+    var k = jm.pending; jm.pending = "";
+    setTimeout(function () { jmCheck(k); }, 600);
+  }
+  document.addEventListener("visibilitychange", jmBack);
+  window.addEventListener("focus", jmBack);
+  try { tg && tg.onEvent && tg.onEvent("activated", jmBack); } catch (e) {}
   function alertMsg(t) { try { if (tg && tg.showAlert) { tg.showAlert(t); return; } } catch (e) {} window.alert(t); }
   function jmMsg(t, kind) { var m = $("jm-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
   $("jm-edit").onclick = function () {
