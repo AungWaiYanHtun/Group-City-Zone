@@ -1169,18 +1169,22 @@
   // ---------- wallet: Missions (Reward ads + Lucky Spin) ----------
   // ---------- join missions: join the channel / group → +5 City Coins once (the worker checks membership) ----------
   var jm = { list: [], admin: false, cfg: null, opened: {}, busy: false, checking: "", pending: "" };
-  var JM_TXT = { channel: ["📢", "Join our channel"], group: ["👥", "Join our group"] };
+  var JM_TXT = { channel: ["📢", "Join our channel", "Join"], group: ["👥", "Join our group", "Join"], web: ["🌐", "Visit our website", "Open"] };
   function jmRender() {
     ["mis-jm", "sp-jm"].forEach(function (id) {
       var box = $(id); if (!box) return; box.textContent = "";
       jm.list.forEach(function (it) {
         var T = JM_TXT[it.k] || ["⭐", "Join"];
         var r = el("div", "misrow jmrow"), ic = el("span", "misic", T[0]), mid = el("span", "mismid");
-        mid.appendChild(el("b", null, T[1])); mid.appendChild(el("span", null, "@" + it.chat + " · +" + it.reward + " 🪙 one time"));
-        var b = el("button", "jmbtn" + (it.done ? " done" : ""), it.done ? "✓ Done" : (jm.checking === it.k ? "Checking…" : (jm.opened[it.k] ? "Check" : "Join"))); b.type = "button";
+        mid.appendChild(el("b", null, T[1])); mid.appendChild(el("span", null, (it.label || "") + " · +" + it.reward + " 🪙 one time"));
+        var b = el("button", "jmbtn" + (it.done ? " done" : ""), it.done ? "✓ Done" : (jm.checking === it.k ? "Checking…" : (jm.opened[it.k] ? "Check" : T[2]))); b.type = "button";
         b.disabled = !!it.done || jm.busy;
         b.onclick = function () {
-          if (!jm.opened[it.k]) { jm.opened[it.k] = 1; jm.pending = it.k; open(it.url); jmRender(); return; }   // checked when the user comes back
+          if (!jm.opened[it.k]) {
+            jm.opened[it.k] = 1; jm.pending = it.k;
+            if (it.k === "web") { var ro = starsReq("joinmis", { act: "open", k: "web" }); if (ro) ro.catch(function () {}); }
+            setTimeout(function () { jmOpen(it); }, it.k === "web" ? 300 : 0); jmRender(); return;
+          }   // checked when the user comes back
           jmCheck(it.k);
         };
         r.appendChild(ic); r.appendChild(mid); r.appendChild(b); box.appendChild(r);
@@ -1217,16 +1221,29 @@
   document.addEventListener("visibilitychange", jmBack);
   window.addEventListener("focus", jmBack);
   try { tg && tg.onEvent && tg.onEvent("activated", jmBack); } catch (e) {}
+  function jmOpen(it) {
+    if (it.k !== "web") { open(it.url); return; }
+    try { if (inTg && tg.openLink) { tg.openLink(it.url); return; } } catch (e) {}
+    window.open(it.url, "_blank", "noopener");
+  }
+  function jmPriv(v) { return /t\.me\/(\+|joinchat\/)/i.test(v || ""); }
+  function jmIdShow() {   // the chat ID field only matters for private (+) links
+    $("jm-chid-l").classList.toggle("hide", !jmPriv($("jm-ch").value)); $("jm-grid-l").classList.toggle("hide", !jmPriv($("jm-gr").value));
+  }
+  $("jm-ch").oninput = jmIdShow; $("jm-gr").oninput = jmIdShow;
   function alertMsg(t) { try { if (tg && tg.showAlert) { tg.showAlert(t); return; } } catch (e) {} window.alert(t); }
   function jmMsg(t, kind) { var m = $("jm-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
   $("jm-edit").onclick = function () {
-    $("jm-ch").value = jm.cfg && jm.cfg.channel ? "https://t.me/" + jm.cfg.channel : "";
-    $("jm-gr").value = jm.cfg && jm.cfg.group ? "https://t.me/" + jm.cfg.group : "";
+    var c = jm.cfg || {};
+    $("jm-ch").value = c.channel ? c.channel.link : ""; $("jm-chid").value = c.channel ? c.channel.id || "" : "";
+    $("jm-gr").value = c.group ? c.group.link : ""; $("jm-grid").value = c.group ? c.group.id || "" : "";
+    $("jm-web").value = c.web || ""; jmIdShow();
     jmMsg(""); $("jm-form").classList.remove("hide"); $("jm-edit").classList.add("hide");
   };
   $("jm-cancel").onclick = function () { $("jm-form").classList.add("hide"); jmRender(); };
   $("jm-save").onclick = function () {
-    var r = starsReq("joinmis", { act: "save", channel: $("jm-ch").value.trim(), group: $("jm-gr").value.trim() });
+    var r = starsReq("joinmis", { act: "save", channel: $("jm-ch").value.trim(), channel_id: $("jm-chid").value.trim(),
+      group: $("jm-gr").value.trim(), group_id: $("jm-grid").value.trim(), web: $("jm-web").value.trim() });
     if (!r) { jmMsg("Please log in again.", "err"); return; }
     $("jm-save").disabled = true; jmMsg("Saving…");
     r.then(function (d) {

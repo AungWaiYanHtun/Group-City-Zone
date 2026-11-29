@@ -128,9 +128,12 @@
       </div>
       <button class="link inline jmedit hide" id="jm-edit" type="button">✏️ Edit join missions</button>
       <div class="jmform hide" id="jm-form">
-        <label>Channel link<input type="text" id="jm-ch" placeholder="https://t.me/yourchannel" maxlength="64"></label>
-        <label>Group link<input type="text" id="jm-gr" placeholder="https://t.me/yourgroup" maxlength="64"></label>
-        <div class="note">Public links only. Make the bot an admin in the channel and a member of the group, so it can check who joined. Leave empty to hide a mission.</div>
+        <label>📢 Channel link<input type="text" id="jm-ch" placeholder="https://t.me/yourchannel or https://t.me/+code" maxlength="80"></label>
+        <label class="hide" id="jm-chid-l">Channel ID (for a private link)<input type="text" id="jm-chid" placeholder="-1001234567890" maxlength="20" inputmode="numeric"></label>
+        <label>👥 Group link<input type="text" id="jm-gr" placeholder="https://t.me/yourgroup or https://t.me/+code" maxlength="80"></label>
+        <label class="hide" id="jm-grid-l">Group ID (for a private link)<input type="text" id="jm-grid" placeholder="-1001234567890" maxlength="20" inputmode="numeric"></label>
+        <label>🌐 Website link<input type="text" id="jm-web" placeholder="https://yourwebsite.com" maxlength="300"></label>
+        <div class="note">Public or private (+) links. Make the bot an admin in the channel and add it to the group, so it can check who joined. Private link ID: send /chatid in the group, or forward a channel post to the bot. Leave a field empty to hide that mission.</div>
         <div class="msg hide" id="jm-msg"></div>
         <div class="cedbtns"><button class="cebtn" id="jm-cancel" type="button">Cancel</button><button class="cebtn pri" id="jm-save" type="button">Save</button></div>
       </div>
