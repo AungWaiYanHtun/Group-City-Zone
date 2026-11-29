@@ -2194,6 +2194,7 @@
       t.appendChild(linkify(String(m.text || "")));
       b.appendChild(t);
       b.onclick = function () { msgMenu(m); };
+      lpress(b, function () { msgMenu(m); });   // long-press works on links too
       row.appendChild(b);
       list.appendChild(row);
     });
@@ -2237,6 +2238,16 @@
     }).catch(function () { sending = false; $("ch-send").disabled = false; failed("Couldn't connect. Message was not sent."); });
   }
 
+  // long-press (0.5 s) → menu; the click that follows is swallowed so a link doesn't open
+  function lpress(node, fn) {
+    var tm = 0, fired = false, x0 = 0, y0 = 0;
+    function cancel() { clearTimeout(tm); tm = 0; }
+    node.addEventListener("touchstart", function (e) { fired = false; var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; cancel(); tm = setTimeout(function () { fired = true; try { window.getSelection && window.getSelection().removeAllRanges(); } catch (er) {} try { tg.HapticFeedback && tg.HapticFeedback.impactOccurred("medium"); } catch (er) {} fn(); }, 500); }, { passive: true });
+    node.addEventListener("touchmove", function (e) { var t = e.touches[0]; if (Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10) cancel(); }, { passive: true });
+    node.addEventListener("touchend", cancel); node.addEventListener("touchcancel", cancel);
+    node.addEventListener("contextmenu", function (e) { e.preventDefault(); try { window.getSelection().removeAllRanges(); } catch (er) {} if (!fired) { fired = true; fn(); } });
+    node.addEventListener("click", function (e) { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
+  }
   // tap a message: copy / delete
   var menuMsg = null;
   function msgMenu(m) {
