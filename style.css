@@ -805,6 +805,7 @@ html[data-tsize="large"] body{zoom:1.12}
 .celet{font-size:22px;font-weight:800;background:linear-gradient(90deg,#f5a623,#ef476f,#8b5cf6);-webkit-background-clip:text;background-clip:text;color:transparent}
 .celeamt{margin-top:6px;font-size:46px;font-weight:900;color:#f5a623;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 #c97a0c33;animation:celepop .6s .2s both cubic-bezier(.2,1.8,.4,1)}
 .cele.big .celeamt{font-size:58px}
+.celeamt.txt{font-size:30px}
 .celes{font-size:14px;color:var(--hint)}
 .celeok{width:100%;margin:16px 0 4px}
 @keyframes celespin{from{transform:rotateY(0) scale(.4)}to{transform:rotateY(720deg) scale(1)}}

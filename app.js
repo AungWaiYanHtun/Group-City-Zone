@@ -717,8 +717,11 @@
       if (d.error === "balance") { msg("", ""); showLow(Number(d.need) || Math.max(1, (Number(d.price) || pkgCost()) - (stars.bal || 0))); return; }
       if (d.ok) {
         var until = Number(d.until) ? " until " + new Date(Number(d.until)).toISOString().slice(0, 10) : "";
-        msg("✅ Paid " + (Number(d.price) || pkgCost()) + " 🪙 from your balance. Your group is listed" + (top ? " in ⭐ Featured" : " in All Groups") + until + ".", "okm");
-        resetForm(); mineLoaded = false;
+        var gname = body.title || "Your group";
+        msg("", ""); resetForm(); mineLoaded = false;
+        closeSheet();   // the Promote form goes away; the success pop-up shows instead
+        celebrate(0, { title: "Promoted successfully 🎉", amt: top ? "⭐ TOP" : "👥 Normal",
+          sub: gname + " is now listed" + (top ? " in ⭐ Featured" : " in All Groups") + until + ". Paid " + (Number(d.price) || pkgCost()) + " City Coins.", btn: "OK" });
         setTimeout(load, 800);
         return;
       }
@@ -1195,17 +1198,19 @@
     }).catch(function () { spin.busy = false; spMsg("Couldn't connect. Check your connection.", "err"); spinRender(); });
   }
   // Congratulations pop-up with confetti after a Lucky Spin win (bigger burst for bigger prizes)
-  function celebrate(prize) {
+  // opts (optional, for other successes like Promote): {title, amt, sub, btn}
+  function celebrate(prize, opts) {
+    opts = opts || {};
     var old = $("gc-cele"); if (old) old.remove();
-    var big = prize >= 10;
+    var big = !opts.title && prize >= 10;
     var ov = el("div", "cele" + (big ? " big" : "")); ov.id = "gc-cele"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-live", "assertive");
     var cv = document.createElement("canvas"); cv.className = "celecv"; ov.appendChild(cv);
     var card = el("div", "celecard");
     var ico = el("div", "celeico"); ico.innerHTML = '<svg viewBox="0 0 24 24"><use href="#gc-coin"/></svg>'; card.appendChild(ico);
-    card.appendChild(el("div", "celet", big ? "🎉 JACKPOT! 🎉" : "Congratulations 🎉"));
-    var amt = el("div", "celeamt"); amt.textContent = "+" + prize; card.appendChild(amt);
-    card.appendChild(el("div", "celes", "City Coins added to your balance"));
-    var ok = el("button", "stok celeok", "Collect"); ok.type = "button"; card.appendChild(ok);
+    card.appendChild(el("div", "celet", opts.title || (big ? "🎉 JACKPOT! 🎉" : "Congratulations 🎉")));
+    var amt = el("div", "celeamt" + (opts.amt ? " txt" : "")); amt.textContent = opts.amt || ("+" + prize); card.appendChild(amt);
+    card.appendChild(el("div", "celes", opts.sub || "City Coins added to your balance"));
+    var ok = el("button", "stok celeok", opts.btn || "Collect"); ok.type = "button"; card.appendChild(ok);
     ov.appendChild(card); document.body.appendChild(ov);
     try { tg.HapticFeedback && tg.HapticFeedback.impactOccurred(big ? "heavy" : "medium"); } catch (e) {}
     var ctx = cv.getContext("2d"), W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2), parts = [], raf = 0, t0 = Date.now();
