@@ -895,14 +895,20 @@
     if (drop.ts) return drop.ts;
     drop.ts = new Promise(function (ok, no) {
       var t0 = Date.now();
-      if (!document.querySelector('script[src*="w.tads.me/widget.js"]')) {
-        var sc = document.createElement("script"); sc.src = "https://w.tads.me/widget.js"; sc.async = true;
-        sc.onerror = function () { drop.ts = null; no({ reason: "sdk_load" }); };
+      // always start from a fresh script tag: an old failed tag would block every later try
+      var oldTag = document.querySelectorAll('script[src*="w.tads.me/widget.js"]');
+      for (var i = 0; i < oldTag.length; i++) oldTag[i].remove();
+      var tries = 0;
+      function add() {
+        tries++;
+        var sc = document.createElement("script"); sc.src = "https://w.tads.me/widget.js" + (tries > 1 ? "?r=" + Date.now() : ""); sc.async = true;
+        sc.onerror = function () { sc.remove(); if (tries < 3) setTimeout(add, 1500); };   // retry up to 3 times
         document.head.appendChild(sc);
       }
+      add();
       (function wait() {
         if (window.tads && typeof window.tads.init === "function") return ok(window.tads);
-        if (Date.now() - t0 > 15000) { drop.ts = null; return no({ reason: "sdk_timeout" }); }
+        if (Date.now() - t0 > 30000) { drop.ts = null; return no({ reason: "sdk_timeout" }); }
         setTimeout(wait, 100);
       })();
     });
