@@ -1171,7 +1171,7 @@
   var jm = { list: [], admin: false, cfg: null, opened: {}, busy: false, checking: "", pending: "" };
   var JM_TXT = { channel: ["📢", "Join our channel", "Join"], group: ["👥", "Join our group", "Join"], web: ["🌐", "Visit our website", "Open"] };
   function jmRender() {
-    ["mis-jm", "sp-jm"].forEach(function (id) {
+    ["mis-jm"].forEach(function (id) {
       var box = $(id); if (!box) return; box.textContent = "";
       jm.list.forEach(function (it) {
         var T = JM_TXT[it.k] || ["⭐", "Join"];
@@ -1190,8 +1190,6 @@
         r.appendChild(ic); r.appendChild(mid); r.appendChild(b); box.appendChild(r);
       });
     });
-    var any = jm.list.length > 0;
-    $("sp-jm").classList.toggle("hide", !any); $("sp-jm-h").classList.toggle("hide", !any);
     $("jm-edit").classList.toggle("hide", !jm.admin);
   }
   function jmSet(d) {
@@ -1296,8 +1294,38 @@
     w.textContent = ""; w.appendChild(svg); spin.built = true;
   }
   function spMsg(t, kind) { var m = $("sp-msg2"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
+  function spinTasksRender() {
+    var st = spin.st, L = $("spt-login"), S = $("spt-share");
+    L.textContent = st && st.login ? "✓ Claimed" : "Claim"; L.classList.toggle("done", !!(st && st.login)); L.disabled = !st || st.login || spin.busy;
+    S.textContent = st && st.share ? "✓ Shared" : (spin.shareOpen ? "Checking…" : "Share"); S.classList.toggle("done", !!(st && st.share)); S.disabled = !st || st.share || spin.busy || !!spin.shareOpen;
+  }
+  function spinTask(t) {
+    var r = starsReq("spintask", { t: t }); if (!r) return;
+    spin.busy = true; spinRender();
+    r.then(function (d) {
+      spin.busy = false; spin.shareOpen = 0;
+      if (starsAuthLost(d)) return;
+      spinSet(d); spinRender();
+      if (!d.ok) { spMsg(d.message || "Couldn't add the spin. Try again.", "err"); return; }
+      spMsg(t === "login" ? "+1 spin for today's login 🎉" : "+1 spin for sharing 🎉", "okm");
+    }).catch(function () { spin.busy = false; spin.shareOpen = 0; spinRender(); spMsg("Couldn't connect. Check your connection.", "err"); });
+  }
+  $("spt-login").onclick = function () { spinTask("login"); };
+  $("spt-share").onclick = function () {
+    var app = "https://t.me/" + encodeURIComponent(botName());
+    var u = "https://t.me/share/url?url=" + encodeURIComponent(app) + "&text=" + encodeURIComponent("Find and promote Telegram groups on Group City 🏙️");
+    spin.shareOpen = Date.now(); spinRender(); open(u);
+  };
+  function spinShareBack() {   // back from the share screen → +1 spin (once a day; the worker checks the day)
+    if (!spin.shareOpen || document.hidden) return;
+    var wait = 2500 - (Date.now() - spin.shareOpen);
+    setTimeout(function () { if (spin.shareOpen) spinTask("share"); }, Math.max(400, wait));
+  }
+  document.addEventListener("visibilitychange", spinShareBack);
+  window.addEventListener("focus", spinShareBack);
   function spinRender() {
     var st = spin.st, go = $("sp-go");
+    spinTasksRender();
     clearTimeout(spin.timer);
     if (!inTg && !getSession()) { $("sp-count").textContent = "Open Group City in Telegram to spin."; go.disabled = true; return; }
     if (!st) { $("sp-count").textContent = "Loading…"; go.disabled = true; return; }
@@ -1313,10 +1341,10 @@
   }
   function spinSet(d) {
     if (typeof d.balance === "number") setBal(d.balance);
-    if (d.prizes) spin.st = { prizes: d.prizes, spins: d.spins, free: d.free, ad_done: d.ad_done, ad_limit: d.ad_limit, next_at: d.next_at };
+    if (d.prizes) spin.st = { prizes: d.prizes, spins: d.spins, free: d.free, login: !!d.login_done, share: !!d.share_done, ad_done: d.ad_done, ad_limit: d.ad_limit, next_at: d.next_at };
   }
   function openSpin() {
-    stOnly("st-spin"); spMsg(""); spin.st = null; spinRender(); jmLoad();
+    stOnly("st-spin"); spMsg(""); spin.st = null; spinRender();
     var req = starsReq("spin");
     if (!req) return;
     req.then(function (d) {
