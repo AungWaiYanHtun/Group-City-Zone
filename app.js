@@ -1167,8 +1167,67 @@
   }
 
   // ---------- wallet: Missions (Reward ads + Lucky Spin) ----------
+  // ---------- join missions: join the channel / group → +5 City Coins once (the worker checks membership) ----------
+  var jm = { list: [], admin: false, cfg: null, opened: {}, busy: false };
+  var JM_TXT = { channel: ["📢", "Join our channel"], group: ["👥", "Join our group"] };
+  function jmRender() {
+    ["mis-jm", "sp-jm"].forEach(function (id) {
+      var box = $(id); if (!box) return; box.textContent = "";
+      jm.list.forEach(function (it) {
+        var T = JM_TXT[it.k] || ["⭐", "Join"];
+        var r = el("div", "misrow jmrow"), ic = el("span", "misic", T[0]), mid = el("span", "mismid");
+        mid.appendChild(el("b", null, T[1])); mid.appendChild(el("span", null, "@" + it.chat + " · +" + it.reward + " 🪙 one time"));
+        var b = el("button", "jmbtn" + (it.done ? " done" : ""), it.done ? "✓ Done" : (jm.opened[it.k] ? "Check" : "Join")); b.type = "button";
+        b.disabled = !!it.done || jm.busy;
+        b.onclick = function () {
+          if (!jm.opened[it.k]) { jm.opened[it.k] = 1; open(it.url); jmRender(); return; }
+          jmCheck(it.k);
+        };
+        r.appendChild(ic); r.appendChild(mid); r.appendChild(b); box.appendChild(r);
+      });
+    });
+    var any = jm.list.length > 0;
+    $("sp-jm").classList.toggle("hide", !any); $("sp-jm-h").classList.toggle("hide", !any);
+    $("jm-edit").classList.toggle("hide", !jm.admin);
+  }
+  function jmSet(d) {
+    if (!d || !d.ok) return;
+    jm.list = Array.isArray(d.list) ? d.list : []; jm.admin = !!d.admin; jm.cfg = d.cfg || null;
+    if (typeof d.balance === "number") setBal(d.balance);
+    jmRender();
+  }
+  function jmLoad() { var r = starsReq("joinmis"); if (r) r.then(jmSet).catch(function () {}); }
+  function jmCheck(k) {
+    var r = starsReq("joinmis", { act: "check", k: k }); if (!r) return;
+    jm.busy = true; jmRender();
+    r.then(function (d) {
+      jm.busy = false;
+      if (starsAuthLost(d)) return;
+      if (!d.ok) { jmRender(); if (typeof spMsg === "function" && !$("st-spin").classList.contains("hide")) spMsg(d.message || "Couldn't check. Try again.", "err"); else alertMsg(d.message || "Couldn't check. Try again."); return; }
+      jmSet(d);
+      if (d.paid) celebrate(d.paid, { title: "Mission complete 🎉", sub: "City Coins added to your balance", btn: "Collect" });
+    }).catch(function () { jm.busy = false; jmRender(); alertMsg("Couldn't connect. Check your connection."); });
+  }
+  function alertMsg(t) { try { if (tg && tg.showAlert) { tg.showAlert(t); return; } } catch (e) {} window.alert(t); }
+  function jmMsg(t, kind) { var m = $("jm-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
+  $("jm-edit").onclick = function () {
+    $("jm-ch").value = jm.cfg && jm.cfg.channel ? "https://t.me/" + jm.cfg.channel : "";
+    $("jm-gr").value = jm.cfg && jm.cfg.group ? "https://t.me/" + jm.cfg.group : "";
+    jmMsg(""); $("jm-form").classList.remove("hide"); $("jm-edit").classList.add("hide");
+  };
+  $("jm-cancel").onclick = function () { $("jm-form").classList.add("hide"); jmRender(); };
+  $("jm-save").onclick = function () {
+    var r = starsReq("joinmis", { act: "save", channel: $("jm-ch").value.trim(), group: $("jm-gr").value.trim() });
+    if (!r) { jmMsg("Please log in again.", "err"); return; }
+    $("jm-save").disabled = true; jmMsg("Saving…");
+    r.then(function (d) {
+      $("jm-save").disabled = false;
+      if (!d.ok) { jmMsg(d.message || "Couldn't save.", "err"); return; }
+      $("jm-form").classList.add("hide"); jmSet(d);
+    }).catch(function () { $("jm-save").disabled = false; jmMsg("Couldn't connect. Check your connection.", "err"); });
+  };
   function openMissions() {
-    stOnly("st-mis"); $("mis-ads-v").textContent = ""; $("mis-spin-v").textContent = "";
+    stOnly("st-mis"); $("mis-ads-v").textContent = ""; $("mis-spin-v").textContent = ""; $("jm-form").classList.add("hide"); jmLoad();
     $("mis-ads").classList.toggle("hide", !HAS_ADS);
     var r1 = starsReq("airdrop");
     if (r1) r1.then(function (d) { if (d && d.ok) { $("mis-ads-v").textContent = d.done + " / " + d.limit; $("mis-ads-s").textContent = "+" + d.per + " 🪙 for each ad · " + d.limit + " ads a day"; } }).catch(function () {});
@@ -1176,25 +1235,37 @@
     if (r2) r2.then(function (d) { if (d && d.ok) $("mis-spin-v").textContent = d.spins + (d.spins === 1 ? " spin" : " spins"); }).catch(function () {});
   }
   var spin = { st: null, busy: false, rot: 0, timer: 0, built: false };
-  var SPIN_COLORS = ["#ffd166", "#06d6a0", "#118ab2", "#ef476f", "#8b5cf6", "#f97316"];
+  var SPIN_COLORS = [["#ffe08a", "#f7b733"], ["#4ff0c0", "#06b383"], ["#5ec8f2", "#0f7fb0"], ["#ff7a9c", "#e23d64"], ["#b08cff", "#7b4ff0"], ["#ffa24d", "#f2690f"]];
   function spinBuild(prizes) {
-    var w = $("sp-wheel"), n = prizes.length, ns = "http://www.w3.org/2000/svg", R = 100;
-    var svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "-100 -100 200 200");
+    var w = $("sp-wheel"), n = prizes.length, ns = "http://www.w3.org/2000/svg", R = 96;
+    function mk(tag, at) { var e = document.createElementNS(ns, tag); for (var k in at) e.setAttribute(k, at[k]); return e; }
+    var svg = mk("svg", { viewBox: "-112 -112 224 224" }), defs = mk("defs", {});
+    var rim = mk("linearGradient", { id: "wrim", x1: "0", y1: "0", x2: "1", y2: "1" });
+    [["0", "#fff3b0"], [".35", "#f5c242"], [".65", "#d18a12"], ["1", "#ffe27a"]].forEach(function (s) { rim.appendChild(mk("stop", { offset: s[0], "stop-color": s[1] })); });
+    defs.appendChild(rim);
+    SPIN_COLORS.forEach(function (c, i) {
+      var g = mk("radialGradient", { id: "wseg" + i, cx: "0", cy: "0", r: String(R), gradientUnits: "userSpaceOnUse" });
+      g.appendChild(mk("stop", { offset: ".15", "stop-color": c[0] })); g.appendChild(mk("stop", { offset: "1", "stop-color": c[1] }));
+      defs.appendChild(g);
+    });
+    var gl = mk("radialGradient", { id: "wgloss", cx: "-30", cy: "-60", r: "120", gradientUnits: "userSpaceOnUse" });
+    gl.appendChild(mk("stop", { offset: "0", "stop-color": "#fff", "stop-opacity": ".35" })); gl.appendChild(mk("stop", { offset: ".6", "stop-color": "#fff", "stop-opacity": "0" }));
+    defs.appendChild(gl); svg.appendChild(defs);
+    svg.appendChild(mk("circle", { r: "110", fill: "url(#wrim)" }));
+    svg.appendChild(mk("circle", { r: "100", fill: "#7a4a06" }));
+    var p = function (a, r) { var t = (a - 90) * Math.PI / 180; return (r * Math.cos(t)).toFixed(2) + " " + (r * Math.sin(t)).toFixed(2); };
     for (var i = 0; i < n; i++) {
-      var a0 = (i - 0.5) * 360 / n, a1 = (i + 0.5) * 360 / n;
-      var p = function (a) { var r = (a - 90) * Math.PI / 180; return (R * Math.cos(r)).toFixed(2) + " " + (R * Math.sin(r)).toFixed(2); };
-      var path = document.createElementNS(ns, "path");
-      path.setAttribute("d", "M0 0 L" + p(a0) + " A" + R + " " + R + " 0 0 1 " + p(a1) + " Z");
-      path.setAttribute("fill", SPIN_COLORS[i % SPIN_COLORS.length]); path.setAttribute("stroke", "#fff"); path.setAttribute("stroke-width", "1.5");
-      svg.appendChild(path);
-      var t = document.createElementNS(ns, "text");
-      t.setAttribute("x", "0"); t.setAttribute("y", "-62"); t.setAttribute("text-anchor", "middle"); t.setAttribute("dominant-baseline", "middle");
-      t.setAttribute("transform", "rotate(" + (i * 360 / n) + ")"); t.setAttribute("fill", "#fff"); t.setAttribute("font-size", "19"); t.setAttribute("font-weight", "800");
-      t.setAttribute("style", "paint-order:stroke;stroke:rgba(0,0,0,.28);stroke-width:2.5px");
+      var a0 = (i - 0.5) * 360 / n, a1 = (i + 0.5) * 360 / n, rot = "rotate(" + (i * 360 / n) + ")";
+      svg.appendChild(mk("path", { d: "M0 0 L" + p(a0, R) + " A" + R + " " + R + " 0 0 1 " + p(a1, R) + " Z", fill: "url(#wseg" + (i % SPIN_COLORS.length) + ")", stroke: "#fff6d8", "stroke-width": "1.6" }));
+      var t = mk("text", { x: "0", y: "-64", "text-anchor": "middle", "dominant-baseline": "middle", transform: rot, fill: "#fff", "font-size": "22", "font-weight": "900",
+        style: "paint-order:stroke;stroke:rgba(60,20,0,.35);stroke-width:3px;font-family:inherit" });
       t.textContent = String(prizes[i]); svg.appendChild(t);
-      var c;
-      c = document.createElementNS(ns, "image"); c.setAttribute("href", "assets/city-coin-v2.png"); c.setAttribute("x", "-8"); c.setAttribute("y", "-50"); c.setAttribute("width", "16"); c.setAttribute("height", "16");
-      c.setAttribute("transform", "rotate(" + (i * 360 / n) + ")"); svg.appendChild(c);
+      svg.appendChild(mk("image", { href: "assets/city-coin-v2.png", x: "-10", y: "-44", width: "20", height: "20", transform: rot }));
+    }
+    svg.appendChild(mk("circle", { r: String(R), fill: "url(#wgloss)", "pointer-events": "none" }));
+    for (var b = 0; b < 24; b++) {   // light bulbs on the rim
+      var ang = b * 15, pt = p(ang, 105).split(" ");
+      svg.appendChild(mk("circle", { cx: pt[0], cy: pt[1], r: "3.4", "class": "wbulb" + (b % 2 ? " alt" : "") }));
     }
     w.textContent = ""; w.appendChild(svg); spin.built = true;
   }
@@ -1219,7 +1290,7 @@
     if (d.prizes) spin.st = { prizes: d.prizes, spins: d.spins, free: d.free, ad_done: d.ad_done, ad_limit: d.ad_limit, next_at: d.next_at };
   }
   function openSpin() {
-    stOnly("st-spin"); spMsg(""); spin.st = null; spinRender();
+    stOnly("st-spin"); spMsg(""); spin.st = null; spinRender(); jmLoad();
     var req = starsReq("spin");
     if (!req) return;
     req.then(function (d) {

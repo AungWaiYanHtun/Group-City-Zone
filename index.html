@@ -124,6 +124,15 @@
       <div class="mislist">
         <button class="misrow" id="mis-ads" type="button"><span class="misic">📺</span><span class="mismid"><b>Watch ads</b><span id="mis-ads-s">+1 🪙 for each ad</span></span><span class="misv" id="mis-ads-v"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
         <button class="misrow" id="mis-spin" type="button"><span class="misic">🎡</span><span class="mismid"><b>Lucky Spin</b><span>Free spin daily · win up to 50 🪙</span></span><span class="misv" id="mis-spin-v"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        <div id="mis-jm"></div>
+      </div>
+      <button class="link inline jmedit hide" id="jm-edit" type="button">✏️ Edit join missions</button>
+      <div class="jmform hide" id="jm-form">
+        <label>Channel link<input type="text" id="jm-ch" placeholder="https://t.me/yourchannel" maxlength="64"></label>
+        <label>Group link<input type="text" id="jm-gr" placeholder="https://t.me/yourgroup" maxlength="64"></label>
+        <div class="note">Public links only. Make the bot an admin in the channel and a member of the group, so it can check who joined. Leave empty to hide a mission.</div>
+        <div class="msg hide" id="jm-msg"></div>
+        <div class="cedbtns"><button class="cebtn" id="jm-cancel" type="button">Cancel</button><button class="cebtn pri" id="jm-save" type="button">Save</button></div>
       </div>
       <div class="note">Optional: missions are never required to use Group City. City Coins can't be withdrawn; use them to promote groups or send them to friends. Limits reset every day at 00:00 (Myanmar time).</div>
     </div>
@@ -133,7 +142,8 @@
       <div class="drcount" id="sp-count">Loading…</div>
       <div class="msg hide" id="sp-msg2"></div>
       <button class="stok drgo" id="sp-go" type="button" disabled>Spin</button>
-      <div class="note" id="sp-odds">Chances: 1 🪙 60% · 2 🪙 15% · 3 🪙 13% · 5 🪙 7% · 10 🪙 4% · 50 🪙 1%. 1 free spin every day; watch an ad for another spin (spin ads have their own daily limit). Extra spins don't expire.</div>
+      <div class="jmhd hide" id="sp-jm-h">More free City Coins</div>
+      <div class="mislist jmlist hide" id="sp-jm"></div>
     </div>
     <!-- Reward: watch rewarded ads for City Coins (daily limit, checked by the worker) -->
     <div id="st-drop" class="hide">
