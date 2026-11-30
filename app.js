@@ -927,7 +927,9 @@
   // TADS (tads.me, Fullscreen widget): when TADS_WIDGET_ID is set, ONLY TADS is used. Coins only after the whole ad was watched (onShowReward).
   var TW = String((window.GC_CONFIG && GC_CONFIG.TADS_WIDGET_ID) || "").replace(/\D/g, "");
   var TW_DEBUG = !!(window.GC_CONFIG && GC_CONFIG.TADS_DEBUG);
-  var HAS_ADS = !!(TW || MZ || AD_BLOCK || ADX_WID);
+  // AdsGram (adsgram.ai, Reward block): when ADSGRAM_BLOCK_ID is set, ONLY AdsGram is used. Coins only when the ad was watched to the end.
+  var AG = String((window.GC_CONFIG && GC_CONFIG.ADSGRAM_BLOCK_ID) || "").trim();
+  var HAS_ADS = !!(AG || TW || MZ || AD_BLOCK || ADX_WID);
   var drop = { st: null, busy: false, timer: 0, ctl: null, sdk: null, adx: null, adxSdk: null, mt: null, ts: null, tc: null, tp: null };
   function loadMonetag() {
     if (drop.mt) return drop.mt;
@@ -1036,7 +1038,32 @@
       return r;
     }, function (e) { throw (e && e.reason) ? e : { reason: "monetag_no_ad" }; });
   }
-  function preloadAds() { if (TW) loadTads().catch(function () {}); else if (MZ) loadMonetag().catch(function () {}); else if (AD_BLOCK) loadAdSdk().catch(function () {}); else loadAdxSdk().catch(function () {}); }
+  function loadAdsgram() {
+    if (window.Adsgram) return Promise.resolve(window.Adsgram);
+    if (drop.ag) return drop.ag;
+    drop.ag = new Promise(function (ok, no) {
+      var sc = document.createElement("script"); sc.src = "https://sad.adsgram.ai/js/sad.min.js"; sc.async = true;
+      sc.onload = function () { window.Adsgram ? ok(window.Adsgram) : (drop.ag = null, no({ reason: "sdk" })); };
+      sc.onerror = function () { drop.ag = null; no({ reason: "sdk" }); };
+      document.head.appendChild(sc);
+    });
+    return drop.ag;
+  }
+  // AdsGram Reward: show() resolves only when the user watched to the end (done:true); skip / no ad / error rejects
+  function showAdsgram() {
+    return loadAdsgram().then(function (A) {
+      if (!drop.agc) drop.agc = A.init({ blockId: AG });
+      return drop.agc.show().then(function (r) {
+        if (r && r.done === false) throw { reason: "closed_early" };
+        return r;
+      }, function (r) {
+        var d = r ? String(r.description || r.state || "") : "";
+        if (r && !r.error && /destroy|playing|skip|close/i.test(d)) throw { reason: "closed_early" };
+        throw { reason: d ? d.slice(0, 40) : "no_fill" };
+      });
+    });
+  }
+  function preloadAds() { if (AG) { loadAdsgram().catch(function () {}); return; } if (TW) loadTads().catch(function () {}); else if (MZ) loadMonetag().catch(function () {}); else if (AD_BLOCK) loadAdSdk().catch(function () {}); else loadAdxSdk().catch(function () {}); }
   function drMsg(t, kind) { var m = $("dr-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
   function loadAdSdk() {
     if (window.CleanAds) return Promise.resolve(window.CleanAds);
@@ -1092,6 +1119,7 @@
   }
   // CleanAds first; when it has no ad (or fails to load), Adexium. Closing an ad early never falls through.
   function showRewardAd() {
+    if (AG) return showAdsgram();
     if (TW) return showTads();
     if (MZ) return showMonetag();
     if (!AD_BLOCK) return showAdexium();
