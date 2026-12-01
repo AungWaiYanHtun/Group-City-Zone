@@ -135,7 +135,7 @@
     applyTheme();
   }
 
-  var data = { featured: [], groups: [], bot: BOT, short: "", price: 10, topPrice: 50, days: 30 };
+  var data = { featured: [], groups: [], bot: BOT, short: "", price: 100, topPrice: 500, days: 30 };
   var cat = "All", pkg = "top", busy = false, mineLoaded = false, current = "groups";
   // Group categories: the one list is CATEGORIES in config.js (the worker keeps the same allow-list).
   // Every 🪙 in the app's text is shown as the City Coin logo (watches text changes; only touches text with 🪙)
@@ -556,7 +556,8 @@
       data.featured = clean(d.featured); data.groups = clean(d.groups);
       if (d.bot) data.bot = String(d.bot);
       data.short = String(d.short || "");
-      data.price = Number(d.price) || data.price; data.topPrice = Number(d.topPrice) || data.topPrice; data.days = Number(d.days) || data.days;
+      // City Coins prices (1 Star = 10 coins); older worker without coinPrice: Stars price × 10
+      data.price = Number(d.coinPrice) || (Number(d.price) ? Number(d.price) * 10 : data.price); data.topPrice = Number(d.coinTopPrice) || (Number(d.topPrice) ? Number(d.topPrice) * 10 : data.topPrice); data.days = Number(d.days) || data.days;
       setCats(d.cats);
       prices(); $("promo").classList.remove("hide");
       chips(); render();
@@ -796,7 +797,7 @@
   }
 
   // ---------- City Coins balance (worker D1) + top-up ----------
-  var stars = { bal: null, packs: [10, 50, 100, 250, 500], pick: 0, fromPromote: false, busy: false, termsPack: 0, gen: 0, view: "st-main", need: 0, max: 10000, me: null, hist: null, histGen: 0 };
+  var stars = { bal: null, rate: 10, packs: [10, 50, 100, 250, 500], pick: 0, fromPromote: false, busy: false, termsPack: 0, gen: 0, view: "st-main", need: 0, max: 10000, me: null, hist: null, histGen: 0 };
   function loggedIn() { return inTg || !!getSession(); }
   function fmtStars(n) { return String(Math.max(0, Math.floor(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
   function setBal(n) {
@@ -819,6 +820,7 @@
     return req.then(function (d) {
       if (d._status === 401 && !inTg) { setSession(null); renderAccount(); }
       if (d.ok && Array.isArray(d.packs) && d.packs.length) stars.packs = d.packs.map(Number).filter(function (n) { return n > 0; });
+      if (d.ok && Number(d.rate) >= 1) stars.rate = Math.floor(Number(d.rate));
       if (d.ok && Number(d.transferMax) > 0) stars.max = Math.floor(Number(d.transferMax));
       if (d.ok && /^\d{1,20}$/.test(String(d.id || ""))) stars.me = { id: String(d.id), username: /^[A-Za-z0-9_]{1,40}$/.test(String(d.username || "")) ? String(d.username) : "" };
       if (gen === stars.gen && d.ok) setBal(d.balance);
@@ -852,7 +854,7 @@
   }
   function packFor(need) {   // smallest pack that covers `need` (largest pack when none does)
     var ps = stars.packs.slice().sort(function (a, b) { return a - b; });
-    for (var i = 0; i < ps.length; i++) if (ps[i] >= need) return ps[i];
+    for (var i = 0; i < ps.length; i++) if (ps[i] * stars.rate >= need) return ps[i];   // packs are in Stars, need is in City Coins
     return ps[ps.length - 1] || 0;
   }
   function renderPacks() {
@@ -862,7 +864,8 @@
       b.setAttribute("data-pack", String(n));
       var ic = el("span", "stack"); for (var k = 0; k <= Math.min(i, 2); k++) ic.appendChild(starIcon());
       b.appendChild(ic);
-      var mid = el("span", "spi"); mid.appendChild(el("span", "spn", fmtStars(n) + " City Coins"));
+      var mid = el("span", "spi"); mid.appendChild(el("span", "spn", fmtStars(n * stars.rate) + " City Coins"));
+      if (!(n === stars.pick && (lowNeed || stars.need))) mid.appendChild(el("span", "spd", n + " Telegram Stars"));
       if (n === stars.pick && (lowNeed || stars.need)) mid.appendChild(el("span", "spd", "Covers what you need"));
       b.appendChild(mid);
       b.appendChild(el("span", "spb", "Buy"));

@@ -11,6 +11,11 @@
 <link rel="stylesheet" href="style.css">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="config.js"></script>
+<!-- Telegram Mini Apps Analytics SDK (needed for Telegram Apps Center). Token + identifier go in config.js. -->
+<script>
+function initAnalytics(){try{var c=window.GC_CONFIG||{};if(c.TG_ANALYTICS_TOKEN&&c.TG_ANALYTICS_APP&&window.telegramAnalytics){window.telegramAnalytics.init({token:c.TG_ANALYTICS_TOKEN,appName:c.TG_ANALYTICS_APP});}}catch(e){console.warn("analytics",e);}}
+</script>
+<script async src="https://tganalytics.xyz/index.js" onload="initAnalytics()" type="text/javascript"></script>
 </head>
 <body>
 <!-- City Coins logo (used by every .stico icon) -->
@@ -67,15 +72,15 @@
       <label class="field"><span>Group name (optional)</span><input id="pr-title" type="text" maxlength="100" placeholder="My Group" autocomplete="off"></label>
       <label class="field"><span>Telegram link</span><input id="pr-url" type="url" maxlength="200" placeholder="https://t.me/yourgroup" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label>
       <div class="pkgs">
-        <button class="pkg" id="pk-normal" type="button"><span class="ic">👥</span><span class="pi"><span class="pn">Normal</span><span class="pd" id="pk-normal-d">Listed in All Groups · 30 days</span></span><span class="pp" id="pk-normal-p">10 🪙</span></button>
-        <button class="pkg topk on" id="pk-top" type="button"><span class="tag">TOP</span><span class="ic">⭐</span><span class="pi"><span class="pn">TOP</span><span class="pd" id="pk-top-d">Shown at the top · 30 days</span></span><span class="pp" id="pk-top-p">50 🪙</span></button>
+        <button class="pkg" id="pk-normal" type="button"><span class="ic">👥</span><span class="pi"><span class="pn">Normal</span><span class="pd" id="pk-normal-d">Listed in All Groups · 30 days</span></span><span class="pp" id="pk-normal-p">100 🪙</span></button>
+        <button class="pkg topk on" id="pk-top" type="button"><span class="tag">TOP</span><span class="ic">⭐</span><span class="pi"><span class="pn">TOP</span><span class="pd" id="pk-top-d">Shown at the top · 30 days</span></span><span class="pp" id="pk-top-p">500 🪙</span></button>
       </div>
       <div class="low hide" id="pr-low" role="alert">
         <div class="low-t">Not enough City Coins</div>
         <div class="low-d" id="pr-low-d"></div>
         <button class="buy" id="pr-topup" type="button">Top up</button>
       </div>
-      <button class="buy" id="pr-buy" type="button">Pay · 50 🪙</button>
+      <button class="buy" id="pr-buy" type="button">Pay · 500 🪙</button>
       <div class="note" id="pr-note">Paid from your City Coins balance. One payment lists one group.</div>
       <div class="msg hide" id="pr-msg"></div>
     </div>
@@ -123,7 +128,7 @@
     <div id="st-mis" class="hide">
       <div class="mislist">
         <button class="misrow" id="mis-ads" type="button"><span class="misic">📺</span><span class="mismid"><b>Watch ads</b><span id="mis-ads-s">+1 🪙 for each ad</span></span><span class="misv" id="mis-ads-v"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-        <button class="misrow" id="mis-spin" type="button"><span class="misic">🎡</span><span class="mismid"><b>Lucky Spin</b><span>Free spin daily · win up to 50 🪙</span></span><span class="misv" id="mis-spin-v"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button class="misrow" id="mis-spin" type="button"><span class="misic">🎡</span><span class="mismid"><b>Lucky Spin</b><span>Free spin daily · win up to 10 🪙</span></span><span class="misv" id="mis-spin-v"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
         <div id="mis-jm"></div>
       </div>
       <button class="link inline jmedit hide" id="jm-edit" type="button">✏️ Edit join missions</button>
