@@ -135,7 +135,7 @@
     applyTheme();
   }
 
-  var data = { featured: [], groups: [], bot: BOT, short: "", price: 100, topPrice: 500, days: 30 };
+  var data = { featured: [], groups: [], bot: BOT, short: "", price: 20, topPrice: 100, days: 30 };
   var cat = "All", pkg = "top", busy = false, mineLoaded = false, current = "groups";
   // Group categories: the one list is CATEGORIES in config.js (the worker keeps the same allow-list).
   // Every 🪙 in the app's text is shown as the City Coin logo (watches text changes; only touches text with 🪙)
@@ -544,6 +544,11 @@
       b.onclick = function () { cat = c; chips(); render(); };
       box.appendChild(b);
     });
+    if (catAdmin) {   // admin only: edit the categories right from the home chips
+      var ed = el("button", "chip", "✏️ Edit"); ed.type = "button"; ed.setAttribute("aria-label", "Edit categories");
+      ed.onclick = function () { openSheet(); catEditOpen(true); };
+      box.appendChild(ed);
+    }
   }
   function clean(list) {
     return (Array.isArray(list) ? list : []).filter(function (g) { return g && safeUrl(g.url); })
@@ -556,8 +561,8 @@
       data.featured = clean(d.featured); data.groups = clean(d.groups);
       if (d.bot) data.bot = String(d.bot);
       data.short = String(d.short || "");
-      // City Coins prices (1 Star = 10 coins); older worker without coinPrice: Stars price × 10
-      data.price = Number(d.coinPrice) || (Number(d.price) ? Number(d.price) * 10 : data.price); data.topPrice = Number(d.coinTopPrice) || (Number(d.topPrice) ? Number(d.topPrice) * 10 : data.topPrice); data.days = Number(d.days) || data.days;
+      // City Coins prices from the worker (Normal 20, TOP 100)
+      data.price = Number(d.coinPrice) || data.price; data.topPrice = Number(d.coinTopPrice) || data.topPrice; data.days = Number(d.days) || data.days;
       setCats(d.cats);
       prices(); $("promo").classList.remove("hide");
       chips(); render();
@@ -691,7 +696,7 @@
   function catAdminCheck() {
     var req = starsReq("cats");
     if (!req) return;
-    req.then(function (d) { if (d && d.ok) { catAdmin = !!d.admin; setCats(d.cats); $("pr-cat-edit").classList.toggle("hide", !catAdmin); } }).catch(function () {});
+    req.then(function (d) { if (d && d.ok) { catAdmin = !!d.admin; setCats(d.cats); $("pr-cat-edit").classList.toggle("hide", !catAdmin); chips(); render(); } }).catch(function () {});
   }
   function ceMsg(t, kind) { var m = $("ce-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
   function ceRow(name) {
@@ -3463,6 +3468,7 @@
   $("logout").onclick = logout;
 
   chips(); catPicker(); prices(); renderAccount(); netUpdate(); searchBar();
+  if (loggedIn()) catAdminCheck();   // shows ✏️ Edit on the home chips for the admin
   applyPubInfo();   // cached custom name / photo of the public chat on the Messages row
   var sp = (inTg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || (new URLSearchParams(location.search).get("tab") || "");
   if (sp === "promote") promote(); else if (sp === "mine" || sp === "profile" || sp === "msg") tab(sp);
