@@ -696,7 +696,7 @@
   function catAdminCheck() {
     var req = starsReq("cats");
     if (!req) return;
-    req.then(function (d) { if (d && d.ok) { catAdmin = !!d.admin; setCats(d.cats); $("pr-cat-edit").classList.toggle("hide", !catAdmin); chips(); render(); } }).catch(function () {});
+    req.then(function (d) { if (d && d.ok) { catAdmin = !!d.admin; setCats(d.cats); $("pr-cat-edit").classList.toggle("hide", !catAdmin); if ($("set-cats")) $("set-cats").classList.toggle("hide", !catAdmin); chips(); render(); } }).catch(function () {});
   }
   function ceMsg(t, kind) { var m = $("ce-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
   function ceRow(name) {
@@ -711,6 +711,7 @@
     if (on) { $("ce-rows").textContent = ""; CATS.forEach(function (c) { ceRow(c); }); }
   }
   $("pr-cat-edit").onclick = function () { catEditOpen(true); };
+  if ($("set-cats")) $("set-cats").onclick = function () { openSheet(); catEditOpen(true); };   // Settings → Edit categories (admin)
   $("ce-cancel").onclick = function () { catEditOpen(false); };
   $("ce-add").onclick = function () { if ($("ce-rows").children.length >= 20) { ceMsg("At most 20 categories.", "err"); return; } ceRow("").focus(); };
   $("ce-save").onclick = function () {
