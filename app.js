@@ -697,8 +697,8 @@
     var req = starsReq("cats");
     if (!req) { catInfo = { err: "login" }; return Promise.resolve(catInfo); }
     return req.then(function (d) {
-      if (d && d.ok) { catAdmin = !!d.admin; catInfo = { admin: catAdmin, uid: d.uid || "" }; setCats(d.cats); $("pr-cat-edit").classList.toggle("hide", !catAdmin); chips(); render(); }
-      else if (d && d.error === "empty") { catAdmin = true; catInfo = { admin: true }; $("pr-cat-edit").classList.remove("hide"); chips(); render(); }   // older worker reads this POST as a save: only the admin gets this far
+      if (d && d.ok) { catAdmin = !!d.admin; catInfo = { admin: catAdmin, uid: d.uid || "" }; setCats(d.cats); chips(); render(); }
+      else if (d && d.error === "empty") { catAdmin = true; catInfo = { admin: true }; chips(); render(); }   // older worker reads this POST as a save: only the admin gets this far
       else catInfo = { err: (d && (d.message || d.error)) || ("HTTP " + (d && d._status || "?")) };
       return catInfo;
     }).catch(function (e) { catInfo = { err: String(e && e.message || e || "network") }; return catInfo; });
