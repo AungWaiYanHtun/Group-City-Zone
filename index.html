@@ -382,7 +382,7 @@ function initAnalytics(){try{var c=window.GC_CONFIG||{};if(c.TG_ANALYTICS_TOKEN&
       <div class="esep"></div>
       <input class="pein" id="pe-last" type="text" maxlength="64" placeholder="Last name" autocomplete="family-name" aria-label="Last name (optional)" enterkeyhint="next">
     </div>
-    <div class="icard pecard pebio"><textarea id="pe-bio" rows="1" maxlength="70" placeholder="Bio" aria-label="Bio"></textarea><span class="pecount" id="pe-count" aria-live="polite">70</span></div>
+    <div class="icard pecard pebio"><div class="pebhead"><span class="pelabel">Bio</span><span class="pecount" id="pe-count" aria-live="polite">70</span></div><textarea id="pe-bio" rows="2" maxlength="70" placeholder="Write a few words about you" aria-label="Bio"></textarea></div>
     <div class="pehelp">A few words about you.</div>
     <input id="pe-file" type="file" accept="image/*" class="hide" aria-hidden="true" tabindex="-1">
     <div class="msg err hide" id="pe-msg"></div>

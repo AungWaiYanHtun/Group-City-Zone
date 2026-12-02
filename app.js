@@ -2995,7 +2995,8 @@
   function peCount() {
     var n = BIO_MAX - $("pe-bio").value.length, c = $("pe-count");
     c.textContent = String(n); c.classList.toggle("neg", n < 0);
-    var t = $("pe-bio"); t.style.height = "auto"; t.style.height = Math.min(Math.max(t.scrollHeight, 24), 140) + "px";
+    var t = $("pe-bio"); if (!t.offsetParent) return;   // hidden: measuring now gives 0 and squashes the box
+    t.style.height = "auto"; t.style.height = Math.min(Math.max(t.scrollHeight, 56), 140) + "px";
   }
   function peBusy(on) { if (pe) pe.busy = on; $("pe-save").disabled = on; $("pe-save").classList.toggle("busy", on); }
   function openPEdit() {
@@ -3008,6 +3009,7 @@
     peMsg(""); peBusy(false); peAvatar(); peCount();
     $("pe-body").scrollTop = 0;
     openScreen("v-pedit");
+    setTimeout(peCount, 0);   // size the bio box once the screen is visible
     loadMyProfile(true);   // fresh copy (another device may have changed it); fields stay as typed
   }
   function pePick() { if (!pe || pe.busy) return; var f = $("pe-file"); f.value = ""; f.click(); }
