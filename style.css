@@ -876,3 +876,9 @@ html[data-preset="gold"]{--bg:#0d0c0a;--card:#17150f;--sec:#080706;--text:#f5efe
 .jmform{margin:10px 16px;padding:12px;background:var(--sec);border-radius:16px;display:flex;flex-direction:column;gap:10px}
 .jmform label{display:flex;flex-direction:column;gap:5px;font-size:13.5px;color:var(--hint)}
 .jmform input{border:1px solid var(--sep);border-radius:12px;padding:10px 12px;font:inherit;background:var(--card);color:var(--text)}
+
+/* Edit categories: its own centered popup (admin) */
+.cebg{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;animation:fd .2s}
+.cebg.hide{display:none}
+.cemodal{width:min(420px,100%);max-height:86vh;overflow:auto;background:var(--bg);border-radius:20px;padding:18px 16px 14px;box-shadow:0 18px 50px rgba(0,0,0,.45);margin:0!important;animation:up .25s ease-out}
+.cemodal.cated{border:1.5px solid var(--accent)}

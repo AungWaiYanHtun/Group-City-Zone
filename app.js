@@ -546,7 +546,7 @@
     });
     if (catAdmin) {   // admin only: edit the categories right from the home chips
       var ed = el("button", "chip", "✏️ Edit"); ed.type = "button"; ed.setAttribute("aria-label", "Edit categories");
-      ed.onclick = function () { openSheet(); catEditOpen(true); };
+      ed.onclick = function () { catEditOpen(true); };
       box.appendChild(ed);
     }
   }
@@ -712,7 +712,8 @@
     r.appendChild(x); $("ce-rows").appendChild(r); return i;
   }
   function catEditOpen(on) {
-    $("pr-cated").classList.toggle("hide", !on); $("pr-catf").classList.toggle("hide", on); ceMsg("");
+    $("v-catedit").classList.toggle("hide", !on); ceMsg("");
+    document.body.classList.toggle("lock", on || !$("v-promote").classList.contains("hide"));
     if (on) { $("ce-rows").textContent = ""; CATS.forEach(function (c) { ceRow(c); }); }
   }
   $("pr-cat-edit").onclick = function () { catEditOpen(true); };
@@ -726,6 +727,7 @@
     });
   };
   $("ce-cancel").onclick = function () { catEditOpen(false); };
+  $("v-catedit").onclick = function (e) { if (e.target === this) catEditOpen(false); };   // tap outside closes
   $("ce-add").onclick = function () { if ($("ce-rows").children.length >= 20) { ceMsg("At most 20 categories.", "err"); return; } ceRow("").focus(); };
   $("ce-save").onclick = function () {
     var cats = [], renames = [], seen = {};
@@ -741,8 +743,8 @@
     req.then(function (d) {
       $("ce-save").disabled = false;
       if (!d.ok) { ceMsg(d.message || "Couldn't save. Please try again.", "err"); return; }
-      setCats(d.cats); catEditOpen(false); catPicker(); chips(); render();
-      msg("Categories saved ✓", "okm");
+      setCats(d.cats); catPicker(); chips(); render();
+      ceMsg("Categories saved ✓", "okm"); setTimeout(function () { catEditOpen(false); }, 800);
     }).catch(function () { $("ce-save").disabled = false; ceMsg("Couldn't connect. Check your connection.", "err"); });
   };
   function catPicker() {
@@ -758,7 +760,7 @@
   function resetForm() { $("pr-url").value = ""; $("pr-title").value = ""; prCat = ""; catPicker(); }
   function msg(text, kind) { var m = $("pr-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = text; if (!text) m.classList.add("hide"); }
   function showOnly(id) { ["pr-form", "pr-terms"].forEach(function (x) { $(x).classList.toggle("hide", x !== id); }); $("sheet").scrollTop = 0; }
-  function openSheet() { $("v-promote").classList.remove("hide"); document.body.classList.add("lock"); catEditOpen(false); showPromote(); if (loggedIn()) { loadBalance(); catAdminCheck(); } }
+  function openSheet() { $("v-promote").classList.remove("hide"); document.body.classList.add("lock"); showPromote(); if (loggedIn()) { loadBalance(); catAdminCheck(); } }
   function closeSheet() { $("v-promote").classList.add("hide"); closeStars(); syncBack(); }
   function promote(prefill) {
     if (prefill && prefill.url) { $("pr-url").value = prefill.url; $("pr-title").value = prefill.title && prefill.title.charAt(0) !== "@" ? prefill.title : ""; }
