@@ -692,11 +692,15 @@
     if (!$("v-promote").classList.contains("hide")) catPicker();
   }
   // admin: edit / add / delete categories (the worker checks the admin)
-  var catAdmin = false;
+  var catAdmin = false, catInfo = null;   // catInfo: last worker answer (admin, uid) or error, for the Settings row
   function catAdminCheck() {
     var req = starsReq("cats");
-    if (!req) return;
-    req.then(function (d) { if (d && d.ok) { catAdmin = !!d.admin; setCats(d.cats); $("pr-cat-edit").classList.toggle("hide", !catAdmin); if ($("set-cats")) $("set-cats").classList.toggle("hide", !catAdmin); chips(); render(); } }).catch(function () {});
+    if (!req) { catInfo = { err: "login" }; return Promise.resolve(catInfo); }
+    return req.then(function (d) {
+      if (d && d.ok) { catAdmin = !!d.admin; catInfo = { admin: catAdmin, uid: d.uid || "" }; setCats(d.cats); $("pr-cat-edit").classList.toggle("hide", !catAdmin); chips(); render(); }
+      else catInfo = { err: (d && (d.message || d.error)) || ("HTTP " + (d && d._status || "?")) };
+      return catInfo;
+    }).catch(function (e) { catInfo = { err: String(e && e.message || e || "network") }; return catInfo; });
   }
   function ceMsg(t, kind) { var m = $("ce-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
   function ceRow(name) {
@@ -711,7 +715,15 @@
     if (on) { $("ce-rows").textContent = ""; CATS.forEach(function (c) { ceRow(c); }); }
   }
   $("pr-cat-edit").onclick = function () { catEditOpen(true); };
-  if ($("set-cats")) $("set-cats").onclick = function () { openSheet(); catEditOpen(true); };   // Settings → Edit categories (admin)
+  if ($("set-cats")) $("set-cats").onclick = function () {   // Settings → Edit categories (admin); others see why it is locked
+    if (catAdmin) { openSheet(); catEditOpen(true); return; }
+    catAdminCheck().then(function (i) {
+      if (catAdmin) { openSheet(); catEditOpen(true); return; }
+      if (i && i.err === "login") alertMsg("Please log in with Telegram first.");
+      else if (i && i.err) alertMsg("Could not check admin: " + i.err + "\nDeploy the latest worker (server.ts), then reopen the app.");
+      else alertMsg("Only the admin can edit categories.\nYour Telegram ID: " + ((i && i.uid) || "unknown") + "\nPut exactly this number in the worker's ADMIN_ID, deploy, then reopen the app.");
+    });
+  };
   $("ce-cancel").onclick = function () { catEditOpen(false); };
   $("ce-add").onclick = function () { if ($("ce-rows").children.length >= 20) { ceMsg("At most 20 categories.", "err"); return; } ceRow("").focus(); };
   $("ce-save").onclick = function () {
