@@ -171,6 +171,25 @@
 
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+  // ---------- in-app dialog (replaces Telegram's plain white confirm / alert boxes) ----------
+  function gcDialog(o, cb) {
+    var old = document.getElementById("gc-dlg"); if (old) old.remove();
+    var danger = !!o.danger, icon = o.icon || (danger ? "🗑" : (o.cancel === false ? "ℹ️" : "❓"));
+    var bg = el("div", "dlgbg"); bg.id = "gc-dlg";
+    var box = el("div", "dlg" + (danger ? " danger" : "")); box.setAttribute("role", "alertdialog"); box.setAttribute("aria-modal", "true");
+    box.appendChild(el("div", "dlgic", icon));
+    if (o.title) box.appendChild(el("div", "dlgt", o.title));
+    if (o.text) box.appendChild(el("div", "dlgx", o.text));
+    var row = el("div", "dlgbtns"), done = false;
+    function end(v) { if (done) return; done = true; box.classList.add("out"); bg.classList.add("out"); setTimeout(function () { bg.remove(); }, 160); if (cb) cb(v); }
+    if (o.cancel !== false) { var c = el("button", "dlgb no", o.cancel || "Cancel"); c.type = "button"; c.onclick = function () { end(false); }; row.appendChild(c); }
+    var k = el("button", "dlgb yes", o.ok || "OK"); k.type = "button"; k.onclick = function () { end(true); }; row.appendChild(k);
+    box.appendChild(row);
+    bg.onclick = function (e) { if (e.target === bg) end(false); };
+    bg.appendChild(box); document.body.appendChild(bg);
+    try { if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred(danger ? "warning" : "success"); } catch (e) {}
+    setTimeout(function () { try { k.focus({ preventScroll: true }); } catch (e) {} }, 30);
+  }
   function safeUrl(u) { return /^https:\/\/[^\s]+$/i.test(String(u || "")) ? String(u) : ""; }
   function isTgUrl(u) { return /^https:\/\/(t\.me|telegram\.me)\/[^\s]+$/i.test(String(u || "")); }
   function open(u) {
@@ -554,7 +573,7 @@
     }).catch(function () {});
   }
   function delGroup(g, done) {
-    var q = catAdmin ? "Delete \"" + g.title + "\" from Group City?" : "Delete your listing \"" + g.title + "\"? City Coins or Stars you paid are not refunded.";
+    var q = catAdmin ? "\"" + g.title + "\" will be removed from Group City." : "\"" + g.title + "\" will be removed. City Coins or Stars you paid are not refunded.";
     askConfirm(q, function (ok) {
       if (!ok) return;
       var req = starsReq("gdel", { url: g.url });
@@ -565,7 +584,7 @@
         data.featured = data.featured.filter(keep); data.groups = data.groups.filter(keep);
         delete myUrls[k]; render(); if (done) done();
       }).catch(function () { alertMsg("Couldn't connect. Check your connection."); });
-    });
+    }, { title: "Delete group?", ok: "Delete", danger: true });
   }
   function match(g) {
     var q = sq.groups.trim().toLowerCase();
@@ -1333,7 +1352,7 @@
     $("jm-chid-l").classList.toggle("hide", !jmPriv($("jm-ch").value)); $("jm-grid-l").classList.toggle("hide", !jmPriv($("jm-gr").value));
   }
   $("jm-ch").oninput = jmIdShow; $("jm-gr").oninput = jmIdShow;
-  function alertMsg(t) { try { if (tg && tg.showAlert) { tg.showAlert(t); return; } } catch (e) {} window.alert(t); }
+  function alertMsg(t) { gcDialog({ text: t, cancel: false }); }
   function jmMsg(t, kind) { var m = $("jm-msg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = t || ""; if (!t) m.classList.add("hide"); }
   $("jm-edit").onclick = function () {
     var c = jm.cfg || {};
@@ -3030,8 +3049,7 @@
   $("pv-del").onclick = function () {
     if (pvBusy) return;
     var go = function (ok) { if (ok) pvDelete(); };
-    if (inTg && tg.showConfirm) { try { tg.showConfirm("Delete your profile photo?", go); return; } catch (e) {} }
-    go(window.confirm("Delete your profile photo?"));
+    askConfirm("Delete your profile photo?", go, { title: "Delete photo" });
   };
 
   // ---------- Edit Info: photo (320x320 JPEG made on this device), first / last name, bio (70) ----------
@@ -3401,10 +3419,9 @@
     });
     stage.addEventListener("touchcancel", function () { y0 = null; svPause(false); });
   })();
-  function askConfirm(text, cb) {
-    try { if (inTg && tg.showConfirm) { tg.showConfirm(text, function (ok) { cb(!!ok); }); return; } } catch (e) {}
-    try { if (typeof window.confirm === "function") { cb(!!window.confirm(text)); return; } } catch (e) {}
-    cb(true);
+  function askConfirm(text, cb, o) {   // o: optional {title, ok, danger}
+    o = o || {}; var del = /^delete/i.test(text);
+    gcDialog({ title: o.title, text: text, ok: o.ok || (del ? "Delete" : "OK"), danger: o.danger != null ? o.danger : del }, function (ok) { cb(!!ok); });
   }
   $("sv-del").onclick = function () {
     var s = svCur(); if (!s) return;
