@@ -886,3 +886,14 @@ html[data-preset="gold"]{--bg:#0d0c0a;--card:#17150f;--sec:#080706;--text:#f5efe
 .pebio .pelabel{display:block}
 .pecount{flex:none;padding-top:14px;font-size:14px;color:var(--hint);font-variant-numeric:tabular-nums}
 #pe-bio{display:block;width:100%;min-height:56px;max-height:140px;resize:none;border:0;outline:0;background:none;color:var(--text);font:inherit;font-size:17px;line-height:1.4;padding:6px 18px 4px;overflow-y:auto}
+/* group info popup */
+.card .tap{cursor:pointer}
+.ginfo{position:relative;text-align:center;padding:22px 18px 16px}
+.gix{position:absolute;top:10px;right:10px;width:34px;height:34px;border:0;border-radius:50%;background:var(--sec);color:var(--text);font-size:15px;cursor:pointer}
+.ginfo .giav{width:92px;height:92px;margin:4px auto 12px;font-size:36px}
+.gititle{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;font-size:20px;font-weight:700}
+.gimeta{margin-top:6px;color:var(--hint);font-size:14px}
+.gidesc{margin-top:10px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.giurl{margin-top:8px;font-size:13px;color:var(--hint);word-break:break-all}
+.ginfo .gijoin{width:100%;margin-top:16px}
+.gidel{width:100%;height:44px;margin-top:10px;border:0;border-radius:12px;background:color-mix(in srgb,#e5534b 14%,transparent);color:#e5534b;font:inherit;font-weight:700;cursor:pointer}

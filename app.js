@@ -513,7 +513,59 @@
     info.appendChild(el("div", "meta", meta.join(" · ")));
     var b = el("button", "join", "Join"); b.type = "button"; b.onclick = function () { open(g.url); };
     c.appendChild(av); c.appendChild(info); c.appendChild(b);
+    av.classList.add("tap"); info.classList.add("tap");
+    av.onclick = info.onclick = function () { groupInfo(g, top); };   // tap photo / name → group info popup
     return c;
+  }
+  // ---------- group info popup: info + Join (+ Delete for the poster or admin) ----------
+  function groupInfo(g, top) {
+    var old = $("v-ginfo"); if (old) old.remove();
+    var bg = el("section", "cebg"); bg.id = "v-ginfo";
+    var box = el("div", "cemodal ginfo"); box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+    var x = el("button", "gix", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close");
+    var av = el("div", "av giav", letter(g.title)); av.style.background = color(g.title); setAvImg(av, groupPhoto(g), g.title);
+    var nm = el("div", "gititle"); nm.appendChild(el("span", "t", g.title)); if (top) nm.appendChild(el("span", "badge", "TOP"));
+    var meta = []; if (g.members) meta.push("👥 " + fmt(g.members) + " members"); if (g.cat) meta.push(g.cat);
+    box.appendChild(x); box.appendChild(av); box.appendChild(nm);
+    if (meta.length) box.appendChild(el("div", "gimeta", meta.join(" · ")));
+    if (g.desc) box.appendChild(el("div", "gidesc", g.desc));
+    box.appendChild(el("div", "giurl", String(g.url).replace(/^https?:\/\//i, "")));
+    var j = el("button", "big gijoin", "Join"); j.type = "button"; j.onclick = function () { close(); open(g.url); };
+    box.appendChild(j);
+    if (canDelGroup(g)) {
+      var d = el("button", "gidel", "🗑 Delete"); d.type = "button";
+      d.onclick = function () { delGroup(g, close); };
+      box.appendChild(d);
+    }
+    function close() { bg.remove(); if (!document.querySelector(".sheetbg:not(.hide)")) document.body.classList.remove("lock"); }
+    x.onclick = close; bg.onclick = function (e) { if (e.target === bg) close(); };
+    bg.appendChild(box); document.body.appendChild(bg); document.body.classList.add("lock");
+  }
+  // ---------- delete a listing (poster or admin) ----------
+  var myUrls = {};
+  function canDelGroup(g) { return catAdmin || !!myUrls[String(g.url || "").toLowerCase()]; }
+  function loadMyUrls() {
+    var req = inTg ? api("/app/api/mine", { body: { initData: tg.initData } }) : (getSession() ? api("/web/api/mine", { auth: true }) : null);
+    if (!req) return;
+    req.then(function (d) {
+      if (!d || !d.ok) return;
+      myUrls = {}; (d.groups || []).forEach(function (x) { if (x && x.url && !x.expired) myUrls[String(x.url).toLowerCase()] = 1; });
+      render();
+    }).catch(function () {});
+  }
+  function delGroup(g, done) {
+    var q = catAdmin ? "Delete \"" + g.title + "\" from Group City?" : "Delete your listing \"" + g.title + "\"? City Coins or Stars you paid are not refunded.";
+    askConfirm(q, function (ok) {
+      if (!ok) return;
+      var req = starsReq("gdel", { url: g.url });
+      if (!req) { alertMsg("Please log in with Telegram first."); return; }
+      req.then(function (d) {
+        if (!d.ok) { alertMsg(d.message || "Couldn't delete. Please try again."); return; }
+        var k = String(g.url).toLowerCase(), keep = function (x) { return String(x.url).toLowerCase() !== k; };
+        data.featured = data.featured.filter(keep); data.groups = data.groups.filter(keep);
+        delete myUrls[k]; render(); if (done) done();
+      }).catch(function () { alertMsg("Couldn't connect. Check your connection."); });
+    });
   }
   function match(g) {
     var q = sq.groups.trim().toLowerCase();
@@ -3486,7 +3538,7 @@
   $("logout").onclick = logout;
 
   chips(); catPicker(); prices(); renderAccount(); netUpdate(); searchBar();
-  if (loggedIn()) catAdminCheck();   // shows ✏️ Edit on the home chips for the admin
+  if (loggedIn()) { catAdminCheck(); loadMyUrls(); }   // shows ✏️ Edit on the home chips for the admin
   applyPubInfo();   // cached custom name / photo of the public chat on the Messages row
   var sp = (inTg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || (new URLSearchParams(location.search).get("tab") || "");
   if (sp === "promote") promote(); else if (sp === "mine" || sp === "profile" || sp === "msg") tab(sp);
