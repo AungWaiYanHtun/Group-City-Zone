@@ -547,7 +547,13 @@
     var meta = []; if (g.members) meta.push("👥 " + fmt(g.members) + " members"); if (g.cat) meta.push(g.cat);
     box.appendChild(x); box.appendChild(av); box.appendChild(nm);
     if (meta.length) box.appendChild(el("div", "gimeta", meta.join(" · ")));
-    if (g.desc) box.appendChild(el("div", "gidesc", g.desc));
+    var bio = el("div", "gidesc hide"); box.appendChild(bio);   // Telegram bio of the group/channel; hidden when it has none
+    var showBio = function (t) { t = String(t || "").trim(); if (t) { bio.textContent = t; bio.classList.remove("hide"); } };
+    if (g.desc) showBio(g.desc);
+    if (API && /^https:\/\/(t|telegram)\.me\//i.test(String(g.url || ""))) {
+      fetch(API + "/app/api/gbio?u=" + encodeURIComponent(g.url)).then(function (r) { return r.json(); })
+        .then(function (d) { if (d && d.bio) showBio(d.bio); }).catch(function () {});
+    }
     box.appendChild(el("div", "giurl", String(g.url).replace(/^https?:\/\//i, "")));
     var j = el("button", "big gijoin", "Join"); j.type = "button"; j.onclick = function () { close(); open(g.url); };
     box.appendChild(j);
