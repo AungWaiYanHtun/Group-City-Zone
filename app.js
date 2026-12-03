@@ -1325,7 +1325,21 @@
     if (!d || !d.ok) return;
     jm.list = Array.isArray(d.list) ? d.list : []; jm.admin = !!d.admin; jm.cfg = d.cfg || null;
     if (typeof d.balance === "number") setBal(d.balance);
+    misSave({ jm: { ok: true, list: jm.list, admin: jm.admin, cfg: jm.cfg } });
     jmRender();
+  }
+  // Missions cache: the screen shows the last known missions at once, then refreshes in the background
+  function misGet() { try { return JSON.parse(localStorage.getItem("gc_mis") || "{}") || {}; } catch (e) { return {}; } }
+  function misSave(o) { try { var c = misGet(); for (var k in o) c[k] = o[k]; localStorage.setItem("gc_mis", JSON.stringify(c)); } catch (e) {} }
+  function misAds(d) { $("mis-ads-v").textContent = d.done + " / " + d.limit; $("mis-ads-s").textContent = "+" + d.per + " 🪙 for each ad · " + d.limit + " ads a day"; }
+  function misSpins(n) { $("mis-spin-v").textContent = n + (n === 1 ? " spin" : " spins"); }
+  var misLoaded = 0;
+  function misFetch() {
+    misLoaded = Date.now(); jmLoad();
+    var r1 = starsReq("airdrop");
+    if (r1) r1.then(function (d) { if (d && d.ok) { misAds(d); misSave({ ads: { done: d.done, limit: d.limit, per: d.per, day: new Date().toDateString() } }); } }).catch(function () {});
+    var r2 = starsReq("spin");
+    if (r2) r2.then(function (d) { if (d && d.ok) { misSpins(d.spins); misSave({ spins: d.spins }); } }).catch(function () {});
   }
   function jmLoad() { var r = starsReq("joinmis"); if (r) r.then(jmSet).catch(function () {}); }
   function jmCheck(k) {
@@ -1380,13 +1394,15 @@
     }).catch(function () { $("jm-save").disabled = false; jmMsg("Couldn't connect. Check your connection.", "err"); });
   };
   function openMissions() {
-    stOnly("st-mis"); $("mis-ads-v").textContent = ""; $("mis-spin-v").textContent = ""; $("jm-form").classList.add("hide"); jmLoad();
+    stOnly("st-mis"); $("jm-form").classList.add("hide");
     $("mis-ads").classList.toggle("hide", !HAS_ADS);
-    var r1 = starsReq("airdrop");
-    if (r1) r1.then(function (d) { if (d && d.ok) { $("mis-ads-v").textContent = d.done + " / " + d.limit; $("mis-ads-s").textContent = "+" + d.per + " 🪙 for each ad · " + d.limit + " ads a day"; } }).catch(function () {});
-    var r2 = starsReq("spin");
-    if (r2) r2.then(function (d) { if (d && d.ok) $("mis-spin-v").textContent = d.spins + (d.spins === 1 ? " spin" : " spins"); }).catch(function () {});
+    var c = misGet();   // show what we know right away (no empty screen)
+    if (c.jm && !jm.list.length) { jm.list = c.jm.list || []; jm.admin = !!c.jm.admin; jm.cfg = c.jm.cfg || null; jmRender(); }
+    if (c.ads && c.ads.day === new Date().toDateString()) misAds(c.ads); else if (c.ads) misAds({ done: 0, limit: c.ads.limit, per: c.ads.per });
+    if (typeof c.spins === "number") misSpins(c.spins);
+    misFetch();   // then refresh
   }
+  setTimeout(function () { if (!misLoaded) try { misFetch(); } catch (e) {} }, 1500);   // preload missions after the app starts
   var spin = { st: null, busy: false, rot: 0, timer: 0, built: false };
   var SPIN_COLORS = [["#ffe08a", "#f7b733"], ["#4ff0c0", "#06b383"], ["#5ec8f2", "#0f7fb0"], ["#ff7a9c", "#e23d64"], ["#b08cff", "#7b4ff0"], ["#ffa24d", "#f2690f"]];
   function spinBuild(prizes) {
