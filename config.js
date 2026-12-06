@@ -13,7 +13,7 @@ window.GC_CONFIG = {
   CLEANADS_TEST: false,
   // AdsGram (partner.adsgram.ai → your platform → Reward block). Paste the Reward blockId (numbers only).
   // When this is set, ONLY AdsGram ads are used (Adexium, TADS, CleanAds, Monetag are skipped). Empty = AdsGram off.
-  ADSGRAM_BLOCK_ID: "62952",
+  ADSGRAM_BLOCK_ID: "" /* off (was 62952, declined 2026-12) */,
   // Adexium (adexium.io) = the ONLY ad network now (CleanAds and TADS are off). Coin only after the ad plays to the end.
   // Paste the Placement ID (WID) from your Adexium Telegram Mini App placement. Empty = Adexium off.
   ADEXIUM_WID: "b43030a2-8e0a-4053-9c91-6afe03520db7",
