@@ -3543,7 +3543,7 @@
   $("st-a-send").onclick = function () { sdReset(""); stOnly("st-send"); };
   $("st-a-recv").onclick = function () { stOnly("st-recv"); rcMsg("", ""); renderRecv(); };
   $("st-a-drop").onclick = openMissions;
-  $("rwd-go").onclick = function () { openStars(); openMissions(); };   // 1-tap Missions entry on the Groups tab
+  $("rwd-go").onclick = function () { openStars(); openDrop(); };   // 1-tap Reward (ad) screen from the Groups tab
   // Missions card stays: Lucky Spin works even without an ad network
   $("dr-go").onclick = watchAd;
   $("st-a-buy").onclick = function () { stars.need = 0; stars.pick = 0; stMsg("", ""); stOnly("st-body"); renderPacks(); };

@@ -37,7 +37,8 @@ function initAnalytics(){try{var c=window.GC_CONFIG||{};if(c.TG_ANALYTICS_TOKEN&
     <div class="acctrow hide" id="acct-row"><div class="acct hide" id="acct-groups"></div></div>
     <div class="chips hide" id="chips"></div>
     <!-- Missions entry: visible on the Groups tab, 1 tap opens Missions (Reward ads + Lucky Spin) -->
-    <div class="promo rwd" id="rwd-card"><div><b>🎯 Missions · free City Coins</b><span>Optional · watch ads, free daily Lucky Spin</span></div><button id="rwd-go" type="button">Open</button></div>
+    <!-- Reward ad entry: first thing on the Groups tab, 1 tap opens the Reward screen (AdsGram reviewers must find the ad fast) -->
+    <div class="promo rwd" id="rwd-card"><div><b>📺 Watch ad · free City Coins</b><span>Optional · watch a short ad, get City Coins</span></div><button id="rwd-go" type="button">Watch ad</button></div>
     <div class="promo hide" id="promo"><div><b>⭐ Promote your group</b><span id="promo-sub">From 10 City Coins</span></div><button id="promo-add" type="button">Add</button></div>
     <div id="list"><div class="empty">Loading groups…</div></div>
     <button class="fab" id="fab-add" type="button" aria-label="Promote your group"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c-4.97 0-9 3.58-9 8 0 2.1.91 4 2.4 5.43L4.5 20.5l4.1-1.5c1.04.33 2.18.5 3.4.5 4.97 0 9-3.58 9-8s-4.03-8-9-8z"/><path d="M12 8v7M8.5 11.5h7"/></svg></button>
