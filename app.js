@@ -2026,9 +2026,10 @@
   // ---------- Messages list ----------
   function preview(m, who) { return m ? (m.mine ? "You: " : (who ? who + ": " : "")) + String(m.text || "").replace(/\s+/g, " ") : ""; }
   function renderMsgTab() {
-    var ok = needChat($("msg-login"), "Log in to chat", "Log in with your Telegram account to message support and chat with everyone.", "login-msgtab");
-    $("chats").classList.toggle("hide", !ok);
+    var ok = needChat($("msg-login"), "Log in to see posts", "Log in with your Telegram account to post photos and videos, like, comment and send gifts.", "login-msgtab");
+    $("chats").classList.add("hide");   // v14: the Messages list became the Posts feed (Support moved to Profile)
     $("chats-msg").classList.add("hide");
+    if (window.GCFeed) GCFeed.show(ok);
     if (!ok) { $("msg-none").classList.add("hide"); renderDays(); return; }
     var admin = !!getChat().isAdmin;
     $("sup-prev").textContent = admin ? "Support inbox" : "Message the Group City team";
@@ -2037,8 +2038,9 @@
     loadStories(false);   // My Day strip (renders the cached list at once)
   }
   // Messages search: filter the chat rows by name / last message (live, as you type)
-  var CHAT_ROWS = [{ row: "row-support", name: "Support", prev: "sup-prev" }, { row: "row-public", name: "Group City Chat", nameEl: "pub-name", prev: "pub-prev" }];
+  var CHAT_ROWS = [];   // v14: no chat rows on the Feed tab (search filters posts instead)
   function filterChats() {
+    if (!CHAT_ROWS.length) return;
     var q = sq.msg.trim().toLowerCase(), shown = 0;
     CHAT_ROWS.forEach(function (r) {
       var hit = !q || ((r.nameEl ? $(r.nameEl).textContent : r.name) + "\n" + $(r.prev).textContent).toLowerCase().indexOf(q) >= 0;
@@ -2076,6 +2078,7 @@
     var muted = isMuted("public");
     setCount($("pub-badge"), $("pub-time"), n, muted, capped);
     var u = muted ? 0 : n;
+    u = 0;   // v14: the Feed tab shows no chat badge
     var nb = $("nav-msg-badge"); nb.classList.toggle("hide", !u); nb.textContent = u ? badgeText(u, capped) : "";
   }
   function countUnread(p) {
@@ -2105,7 +2108,7 @@
       if (getChat() && getChat().isAdmin !== !!d.isAdmin) { var c = getChat(); c.isAdmin = !!d.isAdmin; setChat(c); admin = !!d.isAdmin; }
       var onList = current === "msg" && !screens.length;
       if (lastSum && onList) {
-        var np = d.public && !d.public.mine && d.public.id > lastSum.pub && !isMuted("public");
+        var np = false && d.public && !d.public.mine && d.public.id > lastSum.pub && !isMuted("public");
         var ns = !admin && d.support && !d.support.mine && d.support.id > lastSum.sup && !isMuted("support");
         if (np || ns) haptic();
       }
@@ -2157,6 +2160,7 @@
     if (id === "v-pedit") pe = null;
     if (id === "v-spost") sp = null;
     if (id === "v-sview") { svStop(); sv = null; }
+    if (window.GCFeed && GCFeed.onClose) GCFeed.onClose(id);
     syncBack();
   }
   function goBack() {
@@ -3475,6 +3479,7 @@
 
   function logout() {
     clearMsgCache(""); setSession(null); setChat(null); mineLoaded = false; lastSum = null; unread = { at: "", n: 0 };
+    if (window.GCFeed) GCFeed.reset();
     myProf = null; stories.list = []; stories.me = ""; stories.at = 0; profMem = {}; avReg = {}; pfMsg("");
     lsKeys().forEach(function (k) { if (k === MYKEY || k === STKEY || k === SEENSTKEY || k.indexOf(PPFX) === 0) { try { localStorage.removeItem(k); } catch (e) {} } });
     if (!inTg) { setBal(null); stars.me = null; stars.hist = null; }
@@ -3504,7 +3509,7 @@
     var on = current === "groups" || current === "msg", q = $("q");
     $("tsearch").classList.toggle("hide", !on);
     if (!on) return;
-    var ph = current === "msg" ? "Search Chats" : "Search Groups";
+    var ph = current === "msg" ? "Search Posts" : "Search Groups";
     q.placeholder = ph; q.setAttribute("aria-label", ph);
     q.value = sq[current];
     $("q-x").classList.toggle("hide", !q.value);
@@ -3513,7 +3518,7 @@
     if (current !== "groups" && current !== "msg") return;
     sq[current] = $("q").value;
     $("q-x").classList.toggle("hide", !sq[current]);
-    if (current === "msg") { filterChats(); renderDays(); } else render();
+    if (current === "msg") { filterChats(); renderDays(); if (window.GCFeed) GCFeed.filter(sq.msg); } else render();
   }
   Array.prototype.forEach.call(document.querySelectorAll(".nav button"), function (b) { b.onclick = function () { tab(b.getAttribute("data-tab")); }; });
   $("q").addEventListener("input", searchInput);
@@ -3576,6 +3581,14 @@
   $("pr-terms-no").onclick = function () { showOnly("pr-form"); msg("You need to agree to the terms before paying.", ""); };
   $("logout").onclick = logout;
 
+  // v14 bridge for posts.js (Feed tab: posts, likes, comments, gifts)
+  window.GCX = {
+    $: $, el: el, chatApi: chatApi, getChat: getChat, chatReady: chatReady, chatExpired: chatExpired, openScreen: openScreen, closeScreen: closeScreen,
+    goBack: goBack, top: function () { return screens[screens.length - 1] || ""; }, current: function () { return current; }, uAvatar: uAvatar, myU: myU,
+    getMyProf: getMyProf, listTime: listTime, setBal: setBal, loadBalance: loadBalance, openStars: openStars, dialog: gcDialog, isAdmin: isAdminNow,
+    haptic: haptic, open: open, fmt: fmt, cfg: CFG, inTg: inTg, tg: tg
+  };
+  if (window.GCFeed && GCFeed.init) GCFeed.init();
   chips(); catPicker(); prices(); renderAccount(); netUpdate(); searchBar();
   if (loggedIn()) { catAdminCheck(); loadMyUrls(); }   // shows ✏️ Edit on the home chips for the admin
   applyPubInfo();   // cached custom name / photo of the public chat on the Messages row
