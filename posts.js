@@ -1,9 +1,9 @@
-// Group City v14 — Feed tab: posts with photos (up to 4) or one video (up to 3 minutes) and text,
+// Group City v15 — Feed tab: posts with photos (up to 4) or one video (up to 3 minutes) and text,
 // plus Like, Comment and Gift (City Coins). Server: api/posts.js. Uses the bridge window.GCX from app.js.
 (function () {
   "use strict";
   var X = null, $ = null, el = null;
-  var VIDEO_SEC = 180, VIDEO_MAX = 50 * 1024 * 1024, IMG_SIDE = 1600, TEXT_MAX = 2000, COMMENT_MAX = 500, MORE_AT = 320;
+  var VIDEO_SEC = 180, VIDEO_MAX = 50 * 1024 * 1024, VIDEO_PICK_MAX = 600 * 1024 * 1024, IMG_SIDE = 1600, TEXT_MAX = 2000, COMMENT_MAX = 500, MORE_AT = 320;
   var S = { list: [], more: true, busy: false, at: 0, err: "", q: "", gifts: null, ready: false, missing: "" };
   var np = null;   // new post draft {text, media:[{t, file, url, w, h, d}], busy}
   var cm = null;   // open comments {post}
@@ -312,7 +312,7 @@
     if (!np || !f) return;
     npErr("");
     if (!/^video\//.test(f.type)) { npErr("Please choose a video file."); return; }
-    if (f.size > VIDEO_MAX) { npErr("Video is too big (max 50 MB). Try a shorter or lower-quality video."); return; }
+    if (f.size > (canShrink() ? VIDEO_PICK_MAX : VIDEO_MAX)) { npErr("Video is too big. Try a shorter or lower-quality video."); return; }
     var type = /mp4/.test(f.type) ? "video/mp4" : /webm/.test(f.type) ? "video/webm" : /quicktime|mov/.test(f.type) ? "video/quicktime" : "";
     if (!type) { npErr("Use an MP4, WebM or MOV video."); return; }
     var url = URL.createObjectURL(f), v = document.createElement("video");
@@ -343,43 +343,136 @@
     $("np-prog-i").style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + "%";
     $("np-prog-t").textContent = label;
   }
-  // signed upload straight to Supabase Storage (the file never goes through Vercel)
-  function upload(blob, kind, type, extra, onp) {
+  // ---------- uploads (v15): photos → Cloudinary (Supabase if Cloudinary fails), videos → Backblaze B2 ----------
+  function xhr(method, url, headers, body, onp) {
+    return new Promise(function (ok, no) {
+      var x = new XMLHttpRequest();
+      x.open(method, url);
+      Object.keys(headers || {}).forEach(function (k) { x.setRequestHeader(k, headers[k]); });
+      x.upload.onprogress = function (e) { if (e.lengthComputable && onp) onp(e.loaded / e.total); };
+      x.onload = function () { ok({ status: x.status, text: x.responseText }); };
+      x.onerror = function () { no(new Error("Upload failed. Check your connection.")); };
+      x.send(body);
+    });
+  }
+  function asFile(blob, type) { return blob instanceof File ? blob : new Blob([blob], { type: type }); }
+  function upload(blob, kind, type, extra, onp, nocld) {
     var body = { action: "upload", kind: kind, type: type, size: blob.size };
     if (extra) Object.keys(extra).forEach(function (k) { body[k] = extra[k]; });
+    if (nocld) body.nocld = true;
     return api("/api/posts", body).then(function (d) {
       if (err401(d)) throw new Error("Please log in again.");
       if (!d.ok) throw new Error(d.message || "Upload failed.");
-      return new Promise(function (ok, no) {
-        var x = new XMLHttpRequest(), fd = new FormData();
-        fd.append("cacheControl", "31536000");
-        fd.append("", blob instanceof File ? blob : new Blob([blob], { type: type }), "f");
-        x.open("PUT", d.url);
-        x.setRequestHeader("x-upsert", "false");
-        x.upload.onprogress = function (e) { if (e.lengthComputable && onp) onp(e.loaded / e.total); };
-        x.onload = function () { if (x.status >= 200 && x.status < 300) ok(d.path); else no(new Error("Upload failed (" + x.status + "). Please try again.")); };
-        x.onerror = function () { no(new Error("Upload failed. Check your connection.")); };
-        x.send(fd);
+      if (d.via === "cld") {
+        var fd = new FormData();
+        Object.keys(d.fields).forEach(function (k) { fd.append(k, d.fields[k]); });
+        fd.append("file", asFile(blob, type), "photo.jpg");
+        return xhr("POST", d.url, null, fd, onp).then(function (r) {
+          if (r.status >= 200 && r.status < 300) return "c:" + d.fields.public_id;
+          throw new Error("cld " + r.status);
+        }).catch(function () { return upload(blob, kind, type, extra, onp, true); });   // Cloudinary full / down → Supabase
+      }
+      if (d.via === "b2") {
+        return xhr("POST", d.url, { Authorization: d.token, "X-Bz-File-Name": encodeURIComponent(d.name), "Content-Type": type, "X-Bz-Content-Sha1": "do_not_verify" }, asFile(blob, type), onp).then(function (r) {
+          if (r.status >= 200 && r.status < 300) return "b:" + d.name;
+          throw new Error("Video upload failed (" + r.status + "). Please try again.");
+        });
+      }
+      var fd2 = new FormData();
+      fd2.append("cacheControl", "31536000");
+      fd2.append("", asFile(blob, type), "f");
+      return xhr("PUT", d.url, { "x-upsert": "false" }, fd2, onp).then(function (r) {
+        if (r.status >= 200 && r.status < 300) return d.path;
+        throw new Error("Upload failed (" + r.status + "). Please try again.");
       });
     });
   }
+
+  // ---------- video compression on the phone: ≤ 720p, ~1.5 Mbps (3 min ≈ 35 MB). Runs in real time while the video plays silently. ----------
+  var SHRINK_SIDE = 720, SHRINK_VBPS = 1500000, SHRINK_ABPS = 96000;
+  function recType() {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return "";
+    var c = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm"];
+    for (var i = 0; i < c.length; i++) { try { if (MediaRecorder.isTypeSupported(c[i])) return c[i]; } catch (e) {} }
+    return "";
+  }
+  function canShrink() { return !!recType(); }
+  function needShrink(m) { return Math.min(m.w || 0, m.h || 0) > SHRINK_SIDE + 8 || m.blob.size > 20 * 1024 * 1024; }
+  // must be started from the tap on "Post" (sound needs a user tap on phones)
+  function shrinkVideo(m, onp) {
+    var mime = recType();
+    if (!mime) return Promise.reject(new Error("no recorder"));
+    var v = document.createElement("video"), url = URL.createObjectURL(m.blob);
+    v.playsInline = true; v.preload = "auto"; v.src = url;
+    v.style.cssText = "position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0";
+    document.body.appendChild(v);
+    var AC = window.AudioContext || window.webkitAudioContext, ac = null, dest = null;
+    try { ac = new AC(); dest = ac.createMediaStreamDestination(); ac.createMediaElementSource(v).connect(dest); } catch (e) { ac = null; dest = null; v.muted = true; }
+    var started = v.play();   // inside the tap
+    return new Promise(function (ok, no) {
+      var cleanup = function () { try { v.pause(); } catch (e) {} v.remove(); URL.revokeObjectURL(url); if (ac) try { ac.close(); } catch (e) {} };
+      var go = function () {
+        var w = v.videoWidth || m.w, h = v.videoHeight || m.h, k = Math.min(1, SHRINK_SIDE / Math.max(1, Math.min(w, h)));
+        var cw = Math.max(2, Math.round(w * k / 2) * 2), ch = Math.max(2, Math.round(h * k / 2) * 2);
+        var c = document.createElement("canvas"); c.width = cw; c.height = ch;
+        var g = c.getContext("2d"), stream = c.captureStream(30);
+        if (dest) dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+        var rec, chunks = [];
+        try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: SHRINK_VBPS, audioBitsPerSecond: SHRINK_ABPS }); }
+        catch (e) { cleanup(); no(e); return; }
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        rec.onstop = function () {
+          cleanup();
+          var type = /mp4/.test(mime) ? "video/mp4" : "video/webm";
+          var out = new Blob(chunks, { type: type });
+          if (out.size < 1000) no(new Error("empty")); else ok({ blob: out, type: type, w: cw, h: ch });
+        };
+        var draw = function () {
+          if (v.ended || rec.state !== "recording") return;
+          try { g.drawImage(v, 0, 0, cw, ch); } catch (e) {}
+          if (onp && m.d) onp(Math.min(1, v.currentTime / m.d));
+          (v.requestVideoFrameCallback ? v.requestVideoFrameCallback.bind(v) : requestAnimationFrame)(draw);
+        };
+        v.onended = function () { if (rec.state === "recording") rec.stop(); };
+        v.onerror = function () { if (rec.state === "recording") rec.stop(); };
+        rec.start(1000);
+        v.currentTime = 0;
+        (v.paused ? v.play() : Promise.resolve()).then(draw, function (e) { try { rec.stop(); } catch (x) {} no(e); });
+      };
+      Promise.resolve(started).then(function () { v.pause(); v.currentTime = 0; go(); }, function (e) { cleanup(); no(e); });
+    });
+  }
+
   function submitPost() {
     if (!np || np.busy) return;
     var text = $("np-text").value.trim();
     if (!text && !np.media.length) return;
     np.busy = true; npCheck(); npErr("");
-    var media = np.media.slice(), total = media.reduce(function (a, m) { return a + m.blob.size; }, 0) || 1, sent = 0, out = [];
+    var media = np.media.slice(), out = [];
+    var vid = media.filter(function (m) { return m.t === "video"; })[0];
     var chain = Promise.resolve();
-    media.forEach(function (m, i) {
-      chain = chain.then(function () {
-        var label = m.t === "video" ? "Uploading video…" : "Uploading photo " + (i + 1) + " of " + media.length + "…";
-        return upload(m.blob, m.t, m.type, m.t === "video" ? { duration: m.d } : null, function (f) { prog((sent + f * m.blob.size) / total, label); }).then(function (path) {
-          sent += m.blob.size;
-          var o = { t: m.t, p: path, w: m.w, h: m.h }; if (m.d) o.d = m.d;
-          if (m.t === "video" && m.poster) return upload(m.poster, "poster", "image/jpeg").then(function (pp) { o.poster = pp; out.push(o); }, function () { out.push(o); });
-          out.push(o);
+    if (vid && needShrink(vid) && canShrink()) {
+      prog(0, "Compressing video… 0%");
+      chain = shrinkVideo(vid, function (f) { prog(f, "Compressing video… " + Math.round(f * 100) + "%"); }).then(function (r) {
+        if (r.blob.size < vid.blob.size) { vid.blob = r.blob; vid.type = r.type; vid.w = r.w; vid.h = r.h; }
+      }, function () { /* keep the original */ }).then(function () {
+        if (vid.blob.size > VIDEO_MAX) throw new Error("Video is too big (max 50 MB) and couldn't be made smaller. Try a shorter video.");
+      });
+    }
+    chain = chain.then(function () {
+      var total = media.reduce(function (a, m) { return a + m.blob.size; }, 0) || 1, sent = 0, c2 = Promise.resolve();
+      media.forEach(function (m, i) {
+        c2 = c2.then(function () {
+          var label = m.t === "video" ? "Uploading video…" : "Uploading photo " + (i + 1) + " of " + media.length + "…";
+          return upload(m.blob, m.t, m.type, m.t === "video" ? { duration: m.d } : null, function (f) { prog((sent + f * m.blob.size) / total, label); }).then(function (path) {
+            sent += m.blob.size;
+            var o = { t: m.t, p: path, w: m.w, h: m.h }; if (m.d) o.d = m.d;
+            if (m.t === "video" && m.poster) return upload(m.poster, "poster", "image/jpeg").then(function (pp) { o.poster = pp; out.push(o); }, function () { out.push(o); });
+            out.push(o);
+          });
         });
       });
+      return c2;
     });
     chain.then(function () {
       prog(1, "Posting…");
