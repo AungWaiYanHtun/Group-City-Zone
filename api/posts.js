@@ -417,3 +417,4 @@ module.exports = async (req, res) => {
 };
 
 module.exports._test = { GIFTS, shapeMedia, okRef, refUrl, cldSign };
+module.exports._share = { db, b2Dl, shapeMedia };   // used by api/share.js (link preview page)
