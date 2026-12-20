@@ -140,3 +140,28 @@
 .pacts{justify-content:space-between;padding:4px 10px 6px}
 .pacts>.pact{flex:0 0 auto}
 .pact .pcoins{margin:0 0 0 4px}
+
+/* v15.12: comment Like · Reply · ⋮ */
+.cmcol{flex:1;min-width:0}
+.cmbub{flex:none;display:inline-block;max-width:100%}
+.cmname{display:block;font-size:14px}
+.cmto{color:var(--link);font-weight:600}
+.cmrow.rep{padding-left:52px}
+.cmrow.rep .cmav{width:28px;height:28px;font-size:12px}
+.cmacts{display:flex;align-items:center;gap:14px;padding:3px 6px 0 10px;font-size:12.5px;color:var(--hint)}
+.cmtime{flex:none}
+.cmact{border:0;background:none;color:var(--hint);font-size:12.5px;font-weight:700;padding:4px 0;cursor:pointer}
+.cmact.on{color:#ff3b5c}
+.cmmore{width:28px;height:24px;padding:0;display:flex;align-items:center;justify-content:center}
+.cmmore svg{width:16px;height:16px;fill:currentColor}
+.cmlikes{margin-left:auto;display:flex;align-items:center;gap:3px;color:#ff3b5c;font-weight:600}
+.cmlikes svg{width:13px;height:13px;fill:#ff3b5c}
+.cmreply{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--card);border-top:1px solid var(--sep);font-size:13px;color:var(--hint);flex:none}
+.cmreply.hide{display:none}
+.cmrl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmrx{border:0;background:none;color:var(--hint);width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cmrx svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.cmsheet{padding:8px 0 calc(10px + env(safe-area-inset-bottom))}
+.cmsi{display:block;width:100%;text-align:left;border:0;background:none;color:var(--text);font-size:16px;padding:14px 20px;cursor:pointer}
+.cmsi:active{background:var(--soft)}
+.cmsi.danger{color:#ff3b30}

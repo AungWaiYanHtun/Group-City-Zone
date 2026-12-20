@@ -563,6 +563,7 @@
   // ---------- comments ----------
   function openComments(p) {
     cm = { post: p, list: [] };
+    var rb = $("cm-reply"); if (rb) rb.classList.add("hide");
     $("cm-title").textContent = "Comments" + (p.comments ? " · " + p.comments : "");
     $("cm-text").value = ""; $("cm-text").style.height = "";
     var l = $("cm-list"); l.textContent = ""; l.appendChild(el("div", "cempty", "Loading…"));
@@ -573,47 +574,121 @@
       cm.list = d.comments || []; renderComments();
     }).catch(function () { if (cm && cm.post === p) { l.textContent = ""; l.appendChild(el("div", "cempty", "Couldn't connect.")); } });
   }
+  // v15.12: comments with Like · Reply · ⋮ (Copy / Delete); replies sit under the comment they answer
+  function rootOf(c, by) { var x = c, n = 0; while (x.r && by[x.r] && n++ < 50) x = by[x.r]; return x; }
   function renderComments() {
     var l = $("cm-list"); l.textContent = "";
     if (!cm.list.length) { l.appendChild(el("div", "cempty", "No comments yet. Say something nice!")); return; }
-    cm.list.forEach(function (c) {
-      var r = el("div", "cmrow");
-      r.appendChild(X.uAvatar({ u: c.u, pv: c.pv, photo: c.photo, name: c.name }, "av cmav"));
-      var b = el("div", "cmbub");
-      var top = el("div", "cmtop"); top.appendChild(el("b", null, c.name)); top.appendChild(el("span", null, X.listTime(c.at)));
-      b.appendChild(top); b.appendChild(el("div", "cmtx", c.text));
-      r.appendChild(b);
-      if (c.can) {
-        var x = el("button", "cmdel"); x.type = "button"; x.setAttribute("aria-label", "Delete comment"); x.innerHTML = svg(IC.x);
-        x.onclick = function () {
-          X.dialog({ title: "Delete comment?", ok: "Delete", danger: true }, function (yes) {
-            if (!yes) return;
-            api("/api/posts", { action: "uncomment", id: c.id }).then(function (d) {
-              if (!d.ok) { toast(d.message || "Couldn't delete.", true); return; }
-              cm.list = cm.list.filter(function (q) { return q.id !== c.id; }); renderComments();
-              cm.post.comments = d.comments != null ? d.comments : Math.max(0, cm.post.comments - 1); refreshCard(cm.post);
-              $("cm-title").textContent = "Comments" + (cm.post.comments ? " · " + cm.post.comments : "");
-            });
-          });
-        };
-        r.appendChild(x);
-      }
-      l.appendChild(r);
+    var by = {}; cm.list.forEach(function (c) { by[c.id] = c; });
+    var roots = [], kids = {};
+    cm.list.forEach(function (c) { var r = rootOf(c, by); if (r === c) roots.push(c); else (kids[r.id] = kids[r.id] || []).push(c); });
+    roots.forEach(function (c) {
+      l.appendChild(cmRow(c, by, false));
+      (kids[c.id] || []).forEach(function (k) { l.appendChild(cmRow(k, by, true)); });
     });
-    l.scrollTop = l.scrollHeight;
+    if (!cm.keepScroll) l.scrollTop = l.scrollHeight;
+    cm.keepScroll = false;
+  }
+  function cmRow(c, by, isRep) {
+    var r = el("div", "cmrow" + (isRep ? " rep" : ""));
+    r.appendChild(X.uAvatar({ u: c.u, pv: c.pv, photo: c.photo, name: c.name }, "av cmav"));
+    var col = el("div", "cmcol");
+    var b = el("div", "cmbub");
+    b.appendChild(el("b", "cmname", c.name));
+    var tx = el("div", "cmtx");
+    var to = isRep && c.r && by[c.r] ? by[c.r] : null;
+    if (to && to.u !== c.u) { tx.appendChild(el("span", "cmto", "@" + String(to.name || "").split(" ")[0] + " ")); }
+    tx.appendChild(document.createTextNode(c.text));
+    b.appendChild(tx);
+    col.appendChild(b);
+    // action line at the end of the comment: time · Like · Reply · ⋮
+    var a = el("div", "cmacts");
+    a.appendChild(el("span", "cmtime", X.listTime(c.at)));
+    var lk = el("button", "cmact" + (c.liked ? " on" : ""), c.liked ? "Liked" : "Like"); lk.type = "button";
+    lk.onclick = function () { likeComment(c); };
+    a.appendChild(lk);
+    var rp = el("button", "cmact", "Reply"); rp.type = "button"; rp.onclick = function () { setReply(c); };
+    a.appendChild(rp);
+    var mo = el("button", "cmact cmmore"); mo.type = "button"; mo.setAttribute("aria-label", "More"); mo.innerHTML = svg(IC.more);
+    mo.onclick = function () { commentMenu(c); };
+    a.appendChild(mo);
+    if (c.likes) { var lc = el("span", "cmlikes"); lc.innerHTML = svg(IC.heart); lc.appendChild(el("span", null, X.fmt(c.likes))); a.appendChild(lc); }
+    col.appendChild(a);
+    r.appendChild(col);
+    return r;
+  }
+  function likeComment(c) {
+    if (c.busy) return; c.busy = true;
+    var on = !c.liked; c.liked = on; c.likes = Math.max(0, (c.likes || 0) + (on ? 1 : -1)); cm.keepScroll = true; renderComments();
+    api("/api/posts", { action: "clike", id: c.id, on: on }).then(function (d) {
+      c.busy = false;
+      if (err401(d)) return;
+      if (!d.ok) { c.liked = !on; c.likes = Math.max(0, c.likes + (on ? -1 : 1)); toast(d.message || "Couldn't like.", true); }
+      else { c.liked = d.liked; c.likes = d.likes; }
+      if (cm) { cm.keepScroll = true; renderComments(); }
+    }).catch(function () { c.busy = false; c.liked = !on; c.likes = Math.max(0, c.likes + (on ? -1 : 1)); if (cm) { cm.keepScroll = true; renderComments(); } toast("Couldn't connect.", true); });
+  }
+  function setReply(c) {
+    if (!cm) return;
+    cm.reply = c || null;
+    var bar = $("cm-reply");
+    if (!bar) {
+      bar = el("div", "cmreply hide"); bar.id = "cm-reply";
+      var tl = el("span", "cmrl"); tl.id = "cm-reply-t"; bar.appendChild(tl);
+      var x = el("button", "cmrx"); x.type = "button"; x.setAttribute("aria-label", "Cancel reply"); x.innerHTML = svg(IC.x); x.onclick = function () { setReply(null); };
+      bar.appendChild(x);
+      var cb = document.querySelector(".cmbar"); cb.parentNode.insertBefore(bar, cb);
+    }
+    bar.classList.toggle("hide", !c);
+    if (c) { $("cm-reply-t").textContent = "Replying to " + c.name; $("cm-text").focus(); }
+  }
+  function commentMenu(c) {
+    var bg = el("div", "sheetbg"), sh = el("div", "sheet cmsheet");
+    function close() { bg.remove(); }
+    function item(label, fn, danger) { var b = el("button", "cmsi" + (danger ? " danger" : ""), label); b.type = "button"; b.onclick = function () { close(); fn(); }; sh.appendChild(b); }
+    item("↩️ Reply", function () { setReply(c); });
+    item(c.liked ? "💔 Unlike" : "❤️ Like", function () { likeComment(c); });
+    item("📋 Copy text", function () {
+      var done = function () { toast("Copied."); };
+      try { navigator.clipboard.writeText(c.text).then(done, function () { toast("Couldn't copy.", true); }); } catch (e) { toast("Couldn't copy.", true); }
+    });
+    if (c.can) item("🗑️ Delete", function () { delComment(c); }, true);
+    item("Cancel", function () {});
+    bg.appendChild(sh); document.body.appendChild(bg);
+    bg.onclick = function (e) { if (e.target === bg) close(); };
+  }
+  function delComment(c) {
+    X.dialog({ title: "Delete comment?", ok: "Delete", danger: true }, function (yes) {
+      if (!yes) return;
+      api("/api/posts", { action: "uncomment", id: c.id }).then(function (d) {
+        if (!d.ok) { toast(d.message || "Couldn't delete.", true); return; }
+        if (!cm) return;
+        cm.list = cm.list.filter(function (q) { return q.id !== c.id; });
+        if (cm.reply && cm.reply.id === c.id) setReply(null);
+        cm.keepScroll = true; renderComments();
+        cm.post.comments = d.comments != null ? d.comments : Math.max(0, cm.post.comments - 1); refreshCard(cm.post);
+        $("cm-title").textContent = "Comments" + (cm.post.comments ? " · " + cm.post.comments : "");
+      });
+    });
   }
   function sendComment() {
     if (!cm || cm.busy) return;
     var tx = $("cm-text").value.trim(); if (!tx) return;
     cm.busy = true; $("cm-send").disabled = true;
-    var p = cm.post;
-    api("/api/posts", { action: "comment", id: p.id, text: tx }).then(function (d) {
+    var p = cm.post, body = { action: "comment", id: p.id, text: tx };
+    if (cm.reply) body.reply = cm.reply.id;
+    api("/api/posts", body).then(function (d) {
       if (cm) { cm.busy = false; } $("cm-send").disabled = false;
       if (err401(d)) return;
       if (!d.ok) { toast(d.message || "Couldn't send.", true); return; }
       $("cm-text").value = ""; $("cm-text").style.height = "";
       p.comments = d.comments || p.comments + 1; refreshCard(p);
-      if (cm && cm.post === p) { cm.list.push(d.comment); renderComments(); $("cm-title").textContent = "Comments · " + p.comments; }
+      if (cm && cm.post === p) {
+        var wasReply = !!cm.reply;
+        cm.list.push(d.comment); setReply(null);
+        cm.keepScroll = wasReply; renderComments();
+        $("cm-title").textContent = "Comments · " + p.comments;
+      }
     }).catch(function () { if (cm) cm.busy = false; $("cm-send").disabled = false; toast("Couldn't connect.", true); });
   }
 
