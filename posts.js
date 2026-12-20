@@ -303,7 +303,7 @@
     vTimer = 0; if (!VQ.length) return;
     var ids = VQ.splice(0, 30);
     api("/api/posts", { action: "views", ids: ids }).then(function (d) {
-      if (!d || !d.ok) { retryViews(ids); return; }   // try again later (e.g. worker not updated yet)
+      if (!d || !d.ok) { if (X.isAdmin() && !S.vErr) { S.vErr = 1; toast("Views: " + ((d && d.message) || "server error"), true); } retryViews(ids); return; }   // admin sees why (once)   // try again later (e.g. worker not updated yet)
       var v = d.views || {};
       ids.forEach(function (i) { if (v[String(i)] != null) SEEN[i] = 1; }); saveSeen();
       Object.keys(v).forEach(function (k) {
