@@ -193,5 +193,6 @@
 .pmwrap{position:relative}
 .pviews{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:4px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:600;border-radius:10px;padding:2px 8px;pointer-events:none;z-index:3}
 .pviews svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
+.pviews.top{bottom:auto;top:8px}
 .pvrow{display:flex;justify-content:flex-end;padding:0 14px 6px}
 .pviews.inl{position:static;background:none;color:var(--hint);padding:0;font-weight:500}

@@ -258,7 +258,7 @@
       if (old && old.getAttribute("data-k") === key) { c.appendChild(old); delete keepMedia[String(p.id)]; }
       else { var mb = mediaBox(p.media, p.id); mb.classList.add("pmwrap"); mb.setAttribute("data-k", key); c.appendChild(mb); }
       var mw = c.querySelector(".pmwrap"), ob = mw && mw.querySelector(".pviews"); if (ob) ob.remove();
-      if (mw) mw.appendChild(viewBadge(p, "pviews"));
+      if (mw) mw.appendChild(viewBadge(p, "pviews" + (p.media.some(function (m) { return m.t === "video"; }) ? " top" : "")));   // video: top-right, so it doesn't cover the player buttons
     } else { var vr = el("div", "pvrow"); vr.appendChild(viewBadge(p, "pviews inl")); c.appendChild(vr); }   // text-only post: bottom-right under the text
     watchView(c, p);
     var a = el("div", "pacts");
@@ -298,20 +298,21 @@
     VQ.push(id);
     if (!vTimer) vTimer = setTimeout(flushViews, 1500);
   }
+  function retryViews(ids) { setTimeout(function () { ids.forEach(function (i) { var c = cardOf(i); if (c && vObs) vObs.observe(c); }); }, 30000); }
   function flushViews() {
     vTimer = 0; if (!VQ.length) return;
     var ids = VQ.splice(0, 30);
     api("/api/posts", { action: "views", ids: ids }).then(function (d) {
-      if (!d || !d.ok) return;
-      ids.forEach(function (i) { SEEN[i] = 1; }); saveSeen();
+      if (!d || !d.ok) { retryViews(ids); return; }   // try again later (e.g. worker not updated yet)
       var v = d.views || {};
+      ids.forEach(function (i) { if (v[String(i)] != null) SEEN[i] = 1; }); saveSeen();
       Object.keys(v).forEach(function (k) {
         var n = Number(v[k]) || 0;
         S.list.forEach(function (q) { if (String(q.id) === k) q.views = n; });
         Array.prototype.forEach.call(document.querySelectorAll('.pviews[data-v="' + k + '"] span'), function (s) { s.textContent = X.fmt(n); });
       });
       saveFeed();
-    }).catch(function () {});
+    }).catch(function () { retryViews(ids); });
     if (VQ.length) vTimer = setTimeout(flushViews, 1500);
   }
   function actBtn(icon, n, label) {
