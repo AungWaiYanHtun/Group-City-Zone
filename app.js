@@ -3590,7 +3590,7 @@
     $: $, el: el, chatApi: chatApi, getChat: getChat, chatReady: chatReady, chatExpired: chatExpired, openScreen: openScreen, closeScreen: closeScreen,
     goBack: goBack, top: function () { return screens[screens.length - 1] || ""; }, current: function () { return current; }, uAvatar: uAvatar, myU: myU,
     getMyProf: getMyProf, listTime: listTime, setBal: setBal, loadBalance: loadBalance, openStars: openStars, dialog: gcDialog, isAdmin: isAdminNow,
-    haptic: haptic, open: open, fmt: fmt, cfg: CFG, inTg: inTg, tg: tg
+    haptic: haptic, open: open, fmt: fmt, cfg: CFG, inTg: inTg, tg: tg, appLink: appLink
   };
   if (window.GCFeed && GCFeed.init) GCFeed.init();
   chips(); catPicker(); prices(); renderAccount(); netUpdate(); searchBar();
@@ -3598,6 +3598,9 @@
   applyPubInfo();   // cached custom name / photo of the public chat on the Messages row
   var sp = (inTg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || (new URLSearchParams(location.search).get("tab") || "");
   if (sp === "promote") promote(); else if (sp === "mine" || sp === "profile" || sp === "msg") tab(sp);
+  // shared post link: t.me/<bot>/<app>?startapp=post_<id> (or ?post=<id> in a browser) → Feed with that post on top
+  var postId = (/^post_(\d{1,18})$/.exec(sp) || [])[1] || (/^\d{1,18}$/.test(new URLSearchParams(location.search).get("post") || "") ? new URLSearchParams(location.search).get("post") : "");
+  if (postId && window.GCFeed) { tab("msg"); GCFeed.openPost(postId); }
   var sendTo = (/^send_(\d{1,20})$/.exec(sp) || [])[1] || (/^\d{1,20}$/.test(new URLSearchParams(location.search).get("send") || "") ? new URLSearchParams(location.search).get("send") : "");
   if (sendTo) openStars({ send: sendTo });   // "Send me City Coins" link → Send screen with them filled in
   if (loggedIn()) loadBalance();   // header City Coins pill

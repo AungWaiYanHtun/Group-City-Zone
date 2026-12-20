@@ -97,8 +97,51 @@
       S.missing = d.needSql || "";
       if (fresh) S.list = ps; else ps.forEach(function (p) { if (!S.list.some(function (q) { return q.id === p.id; })) S.list.push(p); });
       S.more = !!d.more; S.at = Date.now();
-      render();
+      render(); tryPin();
     }).catch(function () { S.busy = false; S.err = "Couldn't connect. Check your connection."; render(); });
+  }
+  // v15.14: a shared post link (startapp=post_<id>) shows that post at the top of the feed
+  function tryPin() {
+    var id = S.pinId; if (!id || !X || !X.chatReady() || S.pinBusy) return;
+    S.pinBusy = true;
+    api("/api/posts?id=" + id).then(function (d) {
+      S.pinBusy = false; S.pinId = 0;
+      if (err401(d)) return;
+      if (!d.ok || !d.post) { toast(d.message || "This post was deleted.", true); return; }
+      S.list = [d.post].concat(S.list.filter(function (q) { return q.id !== d.post.id; }));
+      render();
+      var c = cardOf(d.post.id); if (c) { c.scrollIntoView({ block: "start" }); c.classList.add("hl"); setTimeout(function () { c.classList.remove("hl"); }, 2500); }
+    }).catch(function () { S.pinBusy = false; });
+  }
+  // shareable link with a preview card (name, text, photo) that opens the post in the Mini App
+  function postLink(p) {
+    var app = (X.appLink && X.appLink("post_" + p.id)) || "";
+    return location.origin + "/api/share?id=" + p.id + (app ? "&a=" + encodeURIComponent(app) : "");
+  }
+  function copyText(txt, okMsg) {
+    var done = function () { toast(okMsg || "Copied."); };
+    var fallback = function () {
+      try { var ta = document.createElement("textarea"); ta.value = txt; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); done(); }
+      catch (e) { toast("Couldn't copy.", true); }
+    };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback); else fallback(); } catch (e) { fallback(); }
+  }
+  function sharePost(p) {
+    var link = postLink(p), txt = (p.text ? p.text.slice(0, 120) + (p.text.length > 120 ? "…" : "") : "📸 Post by " + p.name) + "\n\nGroup City";
+    if (X.inTg) { X.open("https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent(txt)); return; }
+    if (navigator.share) { navigator.share({ title: "Group City", text: txt, url: link }).catch(function () {}); return; }
+    copyText(link, "Link copied.");
+  }
+  function postMenu(p) {
+    var bg = el("div", "sheetbg"), sh = el("div", "sheet cmsheet");
+    function close() { bg.remove(); }
+    function item(label, fn, danger) { var b = el("button", "cmsi" + (danger ? " danger" : ""), label); b.type = "button"; b.onclick = function () { close(); fn(); }; sh.appendChild(b); }
+    item("🔗 Copy link", function () { copyText(postLink(p), "Link copied."); });
+    item("📤 Share", function () { sharePost(p); });
+    if (p.mine || X.isAdmin()) item("🗑️ Delete", function () { delPost(p); }, true);
+    item("Cancel", function () {});
+    bg.appendChild(sh); document.body.appendChild(bg);
+    bg.onclick = function (e) { if (e.target === bg) close(); };
   }
   function match(p) {
     var q = S.q.trim().toLowerCase(); if (!q) return true;
@@ -161,11 +204,9 @@
     h.appendChild(X.uAvatar({ u: p.u, pv: p.pv, photo: p.photo, name: p.name }, "av pfav"));
     var w = el("div", "pwho"); w.appendChild(el("div", "pnm", p.name)); w.appendChild(el("div", "ptime", X.listTime(p.at)));
     h.appendChild(w);
-    if (p.mine || X.isAdmin()) {
-      var m = el("button", "pmenu"); m.type = "button"; m.setAttribute("aria-label", "More"); m.innerHTML = svg(IC.more);
-      m.onclick = function () { delPost(p); };
-      h.appendChild(m);
-    }
+    var m = el("button", "pmenu"); m.type = "button"; m.setAttribute("aria-label", "More"); m.innerHTML = svg(IC.more);
+    m.onclick = function () { postMenu(p); };   // Copy link · Share · Delete (own post / admin)
+    h.appendChild(m);
     c.appendChild(h);
     if (p.text) {
       var tx = el("div", "ptext"), long = p.text.length > MORE_AT;
@@ -791,6 +832,7 @@
   window.GCFeed = {
     init: function () { X = window.GCX; $ = X.$; el = X.el; if (!S.ready) { buildScreens(); S.ready = true; } },
     show: function (ok) { if (X) show(ok); },
+    openPost: function (id) { id = Number(id) || 0; if (!id) return; S.pinId = id; tryPin(); },
     filter: function (q) { S.q = String(q || ""); if (X && X.current() === "msg") render(); },
     reset: function () { S.list = []; S.at = 0; S.more = true; S.err = ""; var f = X && $("feed"); if (f) f.textContent = ""; },
     onClose: function (id) {
