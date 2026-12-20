@@ -11,7 +11,7 @@
 // GET  /api/posts?view=gifts[&id=<post id>]           the gift list (+ who sent gifts)
 // POST /api/posts {action:"upload", kind:"image"|"video"|"poster", type, size[, duration][, nocld]}
 //        → {via:"cld", url, fields} | {via:"b2", url, token, name} | {via:"sb", url, path}
-// POST /api/posts {action:"post", text, media:[{t, p, poster?, w?, h?, d?}]}     up to 4 photos OR 1 video (≤ 180 s)
+// POST /api/posts {action:"post", text, media:[{t, p, poster?, w?, h?, d?}]}     up to 4 photos OR 1 video (≤ 180 s; admins: no limit, ≤ 500 MB)
 // POST /api/posts {action:"delete"|"like"|"comment"|"uncomment"|"gift", ...}
 //
 // Env (Vercel): the usual chat ones + GIFT_KEY (same as the worker) [+ WORKER_URL]
@@ -22,7 +22,7 @@ const L = require("./_lib");
 
 const BUCKET = "gc-posts";
 const TEXT_MAX = 2000, COMMENT_MAX = 500, PAGE = 20;
-const IMG_MAX = 8 * 1024 * 1024, VIDEO_MAX = 50 * 1024 * 1024, POSTER_MAX = 600 * 1024, VIDEO_SEC = 180;
+const IMG_MAX = 8 * 1024 * 1024, VIDEO_MAX = 50 * 1024 * 1024, ADMIN_VIDEO_MAX = 500 * 1024 * 1024, POSTER_MAX = 600 * 1024, VIDEO_SEC = 180;
 const POST_GAP_MS = 20 * 1000, POSTS_PER_DAY = 30, COMMENT_GAP_MS = 2500;
 const IMG_TYPES = ["image/jpeg", "image/png", "image/webp"], VID_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" };
@@ -300,9 +300,9 @@ module.exports = async (req, res) => {
       const kind = String(b.kind || ""), type = String(b.type || "").toLowerCase(), size = Number(b.size) || 0;
       const types = kind === "video" ? VID_TYPES : IMG_TYPES;
       if (["image", "video", "poster"].indexOf(kind) < 0 || types.indexOf(type) < 0) return L.fail(res, 400, kind === "video" ? "Use an MP4 / WebM / MOV video." : "Use a JPG / PNG / WebP photo.");
-      const max = kind === "video" ? VIDEO_MAX : kind === "poster" ? POSTER_MAX : IMG_MAX;
-      if (!(size > 0) || size > max) return L.fail(res, 400, kind === "video" ? "Video is too big (max 50 MB). Try a shorter or lower-quality video." : "Photo is too big.");
-      if (kind === "video" && !(Number(b.duration) > 0 && Number(b.duration) <= VIDEO_SEC + 1)) return L.fail(res, 400, "Videos can be up to 3 minutes.");
+      const max = kind === "video" ? (admin ? ADMIN_VIDEO_MAX : VIDEO_MAX) : kind === "poster" ? POSTER_MAX : IMG_MAX;
+      if (!(size > 0) || size > max) return L.fail(res, 400, kind === "video" ? "Video is too big (max " + (admin ? 500 : 50) + " MB). Try a shorter or lower-quality video." : "Photo is too big.");
+      if (kind === "video" && !(Number(b.duration) > 0 && (admin || Number(b.duration) <= VIDEO_SEC + 1))) return L.fail(res, 400, "Videos can be up to 3 minutes.");
       try {
         if (kind !== "video" && cldOn() && !b.nocld) return L.json(res, 200, Object.assign({ ok: true }, cldUpload(me)));
         if (kind === "video" && b2On() && !b.nob2) return L.json(res, 200, Object.assign({ ok: true }, await b2Upload(me, type)));
@@ -327,9 +327,9 @@ module.exports = async (req, res) => {
         if (String(m.p).indexOf("b:") === 0) await b2Dl();
         const size = await remoteSize(refUrl(m.p, true));
         if (size <= 0) return L.fail(res, 400, "Upload didn't finish. Please try again.");
-        if (size > (m.t === "video" ? VIDEO_MAX : IMG_MAX)) { await removeMedia([m]); return L.fail(res, 400, "File is too big."); }
+        if (size > (m.t === "video" ? (admin ? ADMIN_VIDEO_MAX : VIDEO_MAX) : IMG_MAX)) { await removeMedia([m]); return L.fail(res, 400, "File is too big."); }
         const d = Number(m.d) || 0;
-        if (m.t === "video" && d > VIDEO_SEC + 1) { await removeMedia([m]); return L.fail(res, 400, "Videos can be up to 3 minutes."); }
+        if (m.t === "video" && !admin && d > VIDEO_SEC + 1) { await removeMedia([m]); return L.fail(res, 400, "Videos can be up to 3 minutes."); }
         const o = { t: m.t, p: m.p };
         if (m.poster) o.poster = m.poster;
         if (Number(m.w) > 0) o.w = Math.round(Number(m.w)); if (Number(m.h) > 0) o.h = Math.round(Number(m.h)); if (d > 0) o.d = Math.round(d);
