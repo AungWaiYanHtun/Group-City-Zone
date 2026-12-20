@@ -177,7 +177,7 @@
     var cb = actBtn(IC.cmt, p.comments, "Comment"); cb.onclick = function () { openComments(p); };
     var gb = actBtn(IC.gift, p.gifts, "Gift"); gb.classList.add("gift"); gb.onclick = function () { openGift(p); };
     a.appendChild(lk); a.appendChild(cb); a.appendChild(gb);
-    if (p.coins) { var co = el("span", "pcoins", "🪙 " + X.fmt(p.coins)); co.title = "City Coins received"; a.appendChild(co); }
+    if (p.coins) { var co = el("span", "pcoins", "🪙 " + X.fmt(p.coins)); co.title = "City Coins received"; gb.appendChild(co); }   // inside Gift, so the 3 buttons stay left / centre / right
     c.appendChild(a);
     return c;
   }
@@ -191,18 +191,29 @@
     var v = media.filter(function (m) { return m.t === "video"; })[0];
     if (v) {
       var box = el("div", "pmedia pvid");
+      if (!(v.w && v.h)) box.style.aspectRatio = "1.25";
       var vid = document.createElement("video");
       vid.src = v.url; vid.controls = true; vid.preload = "metadata"; vid.playsInline = true; vid.setAttribute("playsinline", ""); vid.setAttribute("webkit-playsinline", "");
       vid.setAttribute("controlsList", "nodownload"); if (v.poster) vid.poster = v.poster;
-      if (v.w && v.h) box.style.aspectRatio = Math.max(0.56, Math.min(1.9, v.w / v.h)).toFixed(3);
+      if (v.w && v.h) box.style.aspectRatio = Math.max(1.25, Math.min(1.9, v.w / v.h)).toFixed(3);   // tall videos: short 5:4 frame, video fits inside (fullscreen shows it big)
       vid.addEventListener("play", function () { pauseAll(vid); });
       box.appendChild(vid);
       if (v.d) box.appendChild(el("span", "pdur", dur(v.d)));
-      return box;
+      // v15.7: centred on a full-width backdrop (blurred poster) so tall videos don't sit on the left
+      var wrap = el("div", "pvbg");
+      if (v.poster) { var bg = el("div", "pvbgi"); bg.style.backgroundImage = "url(\"" + String(v.poster).replace(/["\\]/g, "") + "\")"; wrap.appendChild(bg); }
+      wrap.appendChild(box);
+      return wrap;
     }
     var imgs = media.filter(function (m) { return m.t === "image"; }).slice(0, 4);
     var g = el("div", "pmedia pgrid n" + imgs.length);
-    if (imgs.length === 1 && imgs[0].w && imgs[0].h) g.style.aspectRatio = Math.max(0.7, Math.min(1.9, imgs[0].w / imgs[0].h)).toFixed(3);
+    if (imgs.length === 1 && imgs[0].w && imgs[0].h) g.style.aspectRatio = Math.max(0.8, Math.min(1.9, imgs[0].w / imgs[0].h)).toFixed(3);
+    if (imgs.length === 1) {
+      var w1 = el("div", "pvbg"), b1 = el("div", "pvbgi"); b1.style.backgroundImage = "url(\"" + String(imgs[0].url).replace(/["\\]/g, "") + "\")"; w1.appendChild(b1);
+      var i1 = document.createElement("img"); i1.alt = ""; i1.loading = "lazy"; i1.decoding = "async"; i1.src = imgs[0].url;
+      i1.onclick = function () { $("pi-img").src = imgs[0].url; X.openScreen("v-pimg"); };
+      g.textContent = ""; g.appendChild(i1); w1.appendChild(g); return w1;
+    }
     imgs.forEach(function (m) {
       var i = document.createElement("img"); i.alt = ""; i.loading = "lazy"; i.decoding = "async"; i.src = m.url;
       i.onclick = function () { $("pi-img").src = m.url; X.openScreen("v-pimg"); };
