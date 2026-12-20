@@ -54,7 +54,8 @@
     more: '<circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/>',
     back: '<path d="M20 12H5M11 5.5 4.5 12l6.5 6.5"/>',
     send: '<path d="M3.5 11.6 20 4.2l-5.6 16-3-6.7z"/><path d="m11.4 13.5 4-4"/>',
-    x: '<path d="M6 6l12 12M18 6 6 18"/>'
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'
   };
   function t(s) { return String(s == null ? "" : s); }
   function api(path, body) { return X.chatApi(path, body ? { body: body } : undefined); }
@@ -256,7 +257,10 @@
       var old = keepMedia[String(p.id)], key = JSON.stringify(p.media);
       if (old && old.getAttribute("data-k") === key) { c.appendChild(old); delete keepMedia[String(p.id)]; }
       else { var mb = mediaBox(p.media, p.id); mb.classList.add("pmwrap"); mb.setAttribute("data-k", key); c.appendChild(mb); }
-    }
+      var mw = c.querySelector(".pmwrap"), ob = mw && mw.querySelector(".pviews"); if (ob) ob.remove();
+      if (mw) mw.appendChild(viewBadge(p, "pviews"));
+    } else { var vr = el("div", "pvrow"); vr.appendChild(viewBadge(p, "pviews inl")); c.appendChild(vr); }   // text-only post: bottom-right under the text
+    watchView(c, p);
     var a = el("div", "pacts");
     var lk = actBtn(IC.heart, p.likes, "Like"); lk.classList.toggle("on", !!p.liked);
     lk.onclick = function () { like(p, lk); };
@@ -267,6 +271,48 @@
     if (p.coins) { var co = el("span", "pcoins", "🪙 " + X.fmt(p.coins)); co.title = "City Coins received"; gb.appendChild(co); }   // inside Gift, so the 3 buttons stay left / centre / right
     c.appendChild(a);
     return c;
+  }
+  // v15.18: 👁 view count (once per person, like Telegram). A post counts when half of it stays on screen for 1 s.
+  function viewBadge(p, cls) { var b = el("span", cls); b.setAttribute("data-v", p.id); b.innerHTML = svg(IC.eye); b.appendChild(el("span", null, X.fmt(p.views || 0))); return b; }
+  var VQ = [], vTimer = 0, vObs = null, SEEN = null, vWait = {};
+  function seenKey() { var c = X && X.getChat && X.getChat(), id = c && c.user && c.user.id; return id ? "gcseen1:" + id : ""; }
+  function seen() {
+    if (SEEN) return SEEN;
+    SEEN = {}; try { (JSON.parse(localStorage.getItem(seenKey()) || "[]") || []).forEach(function (i) { SEEN[i] = 1; }); } catch (e) {}
+    return SEEN;
+  }
+  function saveSeen() { var k = seenKey(); if (!k) return; try { localStorage.setItem(k, JSON.stringify(Object.keys(SEEN).slice(-600))); } catch (e) {} }
+  function watchView(c, p) {
+    if (!("IntersectionObserver" in window) || !X.chatReady() || seen()[p.id]) return;
+    if (!vObs) vObs = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        var id = Number(e.target.getAttribute("data-id"));
+        if (e.isIntersecting) { if (!vWait[id]) vWait[id] = setTimeout(function () { delete vWait[id]; vObs.unobserve(e.target); queueView(id); }, 1000); }
+        else if (vWait[id]) { clearTimeout(vWait[id]); delete vWait[id]; }
+      });
+    }, { threshold: 0.5 });
+    vObs.observe(c);
+  }
+  function queueView(id) {
+    if (seen()[id] || VQ.indexOf(id) >= 0) return;
+    VQ.push(id);
+    if (!vTimer) vTimer = setTimeout(flushViews, 1500);
+  }
+  function flushViews() {
+    vTimer = 0; if (!VQ.length) return;
+    var ids = VQ.splice(0, 30);
+    api("/api/posts", { action: "views", ids: ids }).then(function (d) {
+      if (!d || !d.ok) return;
+      ids.forEach(function (i) { SEEN[i] = 1; }); saveSeen();
+      var v = d.views || {};
+      Object.keys(v).forEach(function (k) {
+        var n = Number(v[k]) || 0;
+        S.list.forEach(function (q) { if (String(q.id) === k) q.views = n; });
+        Array.prototype.forEach.call(document.querySelectorAll('.pviews[data-v="' + k + '"] span'), function (s) { s.textContent = X.fmt(n); });
+      });
+      saveFeed();
+    }).catch(function () {});
+    if (VQ.length) vTimer = setTimeout(flushViews, 1500);
   }
   function actBtn(icon, n, label) {
     var b = el("button", "pact"); b.type = "button"; b.setAttribute("aria-label", label);
@@ -883,7 +929,7 @@
     show: function (ok) { if (X) show(ok); },
     openPost: function (id) { id = Number(id) || 0; if (!id) return; S.pinId = id; tryPin(); },
     filter: function (q) { S.q = String(q || ""); if (X && X.current() === "msg") render(); },
-    reset: function () { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gcfeed1:") === 0) localStorage.removeItem(k); }); } catch (e) {} CM_CACHE = {}; S.cached = false; S.list = []; S.at = 0; S.more = true; S.err = ""; var f = X && $("feed"); if (f) f.textContent = ""; },
+    reset: function () { SEEN = null; VQ = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gcfeed1:") === 0) localStorage.removeItem(k); }); } catch (e) {} CM_CACHE = {}; S.cached = false; S.list = []; S.at = 0; S.more = true; S.err = ""; var f = X && $("feed"); if (f) f.textContent = ""; },
     onClose: function (id) {
       if (id === "v-npost" && np) { np.media.forEach(function (m) { try { URL.revokeObjectURL(m.url); } catch (e) {} }); np = null; }
       if (id === "v-cmt") cm = null;
