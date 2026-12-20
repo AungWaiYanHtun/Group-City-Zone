@@ -12,7 +12,7 @@
 // POST /api/posts {action:"upload", kind:"image"|"video"|"poster", type, size[, duration][, nocld]}
 //        → {via:"cld", url, fields} | {via:"b2", url, token, name} | {via:"sb", url, path}
 // POST /api/posts {action:"post", text, media:[{t, p, poster?, w?, h?, d?}]}     up to 4 photos OR 1 video (≤ 180 s; admins: no limit, ≤ 500 MB)
-// POST /api/posts {action:"delete"|"like"|"comment"|"uncomment"|"gift", ...}
+// POST /api/posts {action:"delete"|"like"|"comment"(reply?)|"uncomment"|"clike"|"gift", ...}
 //
 // Env (Vercel): the usual chat ones + GIFT_KEY (same as the worker) [+ WORKER_URL]
 //   Cloudinary: CLD_CLOUD, CLD_KEY, CLD_SECRET          Backblaze B2: B2_KEY_ID, B2_APP_KEY, B2_BUCKET
@@ -263,15 +263,16 @@ module.exports = async (req, res) => {
       if (view === "comments") {
         const id = String(q.id || "");
         if (!/^\d{1,18}$/.test(id)) return L.fail(res, 400, "Bad post.");
-        const [cd, pd] = await Promise.all([db("comments", { id: id }), db("get", { id: id })]);
+        const [cd, pd] = await Promise.all([db("comments", { id: id, me: me }), db("get", { id: id })]);
         const post = pd.row;
         if (!post) return L.fail(res, 404, "This post was deleted.");
         const rows = cd.rows || [];
         const users = await L.usersById(rows.map((r) => r.user_id));
-        const ownPost = String(post.user_id) === String(me);
+        const ownPost = String(post.user_id) === String(me), cl = new Set((cd.liked || []).map(Number));
         return L.json(res, 200, { ok: true, comments: rows.map((r) => {
           const uid = String(r.user_id), u = users[uid];
-          const c = { id: Number(r.id), u: L.userHash(uid), name: L.displayName(u), photo: (u && u.photo_url) || "", text: String(r.text || ""), at: r.created_at, mine: uid === String(me), can: uid === String(me) || ownPost || admin };
+          const c = { id: Number(r.id), u: L.userHash(uid), name: L.displayName(u), photo: (u && u.photo_url) || "", text: String(r.text || ""), at: r.created_at, mine: uid === String(me), can: uid === String(me) || ownPost || admin,
+            r: r.reply_to ? Number(r.reply_to) : 0, likes: Number(r.like_count) || 0, liked: cl.has(Number(r.id)) };
           if (u && u.pv) c.pv = u.pv;
           return c;
         }) });
@@ -365,6 +366,12 @@ module.exports = async (req, res) => {
       return L.json(res, 200, { ok: true, id: Number(id) });
     }
 
+    if (action === "clike") {   // like / unlike a comment (id = comment id)
+      const d = await db("clike", { id: id, me: me, on: b.on !== false });
+      if (!d.ok) return L.fail(res, d._status || 404, d.message || "This comment was deleted.");
+      return L.json(res, 200, { ok: true, id: Number(id), liked: b.on !== false, likes: Number(d.likes) || 0 });
+    }
+
     if (action === "like") {
       const d = await db("like", { id: id, me: me, on: b.on !== false });
       if (!d.ok) return L.fail(res, d._status || 404, d.message || "This post was deleted.");
@@ -377,10 +384,11 @@ module.exports = async (req, res) => {
       if (text.length > COMMENT_MAX) return L.fail(res, 400, "Comment is too long (max " + COMMENT_MAX + " characters).");
       if (!admin && L.hasBanned(text)) return L.fail(res, 400, "This comment has words that are not allowed here.");
       if (!admin && tooFast(last.comment, me, COMMENT_GAP_MS)) return L.fail(res, 429, "Slow down a little.");
-      const d = await db("comment", { id: id, me: me, text: text });
+      const reply = /^\d{1,18}$/.test(String(b.reply || "")) ? String(b.reply) : "";
+      const d = await db("comment", { id: id, me: me, text: text, reply: reply });
       if (!d.ok || !d.row) return L.fail(res, d._status || 500, d.message || "Comment was not saved.");
       const users = await L.usersById([me]), u = users[String(me)];
-      const c = { id: Number(d.row.id), u: L.userHash(me), name: L.displayName(u), photo: (u && u.photo_url) || "", text: text, at: d.row.created_at, mine: true, can: true };
+      const c = { id: Number(d.row.id), u: L.userHash(me), name: L.displayName(u), photo: (u && u.photo_url) || "", text: text, at: d.row.created_at, mine: true, can: true, r: d.row.reply_to ? Number(d.row.reply_to) : 0, likes: 0, liked: false };
       if (u && u.pv) c.pv = u.pv;
       return L.json(res, 200, { ok: true, comment: c, comments: Number(d.comments) || 0 });
     }
