@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var X = null, $ = null, el = null;
-  var VIDEO_SEC = 180, VIDEO_MAX = 50 * 1024 * 1024, VIDEO_PICK_MAX = 600 * 1024 * 1024, IMG_SIDE = 1600, TEXT_MAX = 2000, COMMENT_MAX = 500, MORE_AT = 320;
+  var VIDEO_SEC = 180, VIDEO_MAX = 50 * 1024 * 1024, VIDEO_PICK_MAX = 600 * 1024 * 1024, ADMIN_VIDEO_MAX = 500 * 1024 * 1024, ADMIN_SHRINK_SEC = 900, IMG_SIDE = 1600, TEXT_MAX = 2000, COMMENT_MAX = 500, MORE_AT = 320;
   var S = { list: [], more: true, busy: false, at: 0, err: "", q: "", gifts: null, ready: false, missing: "" };
   var np = null;   // new post draft {text, media:[{t, file, url, w, h, d}], busy}
   var cm = null;   // open comments {post}
@@ -245,6 +245,7 @@
   function openNew(pick) {
     if (!X.chatReady()) return;
     np = { media: [], busy: false };
+    if ($("np-hint")) $("np-hint").textContent = X.isAdmin() ? "Up to 4 photos or 1 video (admin: no time limit)" : "Up to 4 photos or 1 video (max 3 min — you can cut a longer one)";
     $("np-text").value = ""; $("np-msg").classList.add("hide"); $("np-prog").classList.add("hide");
     var w = $("np-who"); w.textContent = ""; w.appendChild(meAvatar("av pfav"));
     var m = X.getMyProf(), c = X.getChat(), u = (c && c.user) || {};
@@ -269,13 +270,53 @@
       var it = el("div", "npit" + (m.t === "video" ? " vid" : ""));
       if (m.t === "video") {
         var v = document.createElement("video"); v.src = m.url; v.muted = true; v.playsInline = true; v.preload = "metadata"; v.controls = true; it.appendChild(v);
-        it.appendChild(el("span", "pdur", dur(m.d)));
+        var pd = el("span", "pdur", dur(m.e - m.s)); it.appendChild(pd);
+        if (canShrink()) trimmer(m, v, pd);
       } else { var im = document.createElement("img"); im.src = m.url; im.alt = ""; it.appendChild(im); }
       var x = el("button", "npx"); x.type = "button"; x.setAttribute("aria-label", "Remove"); x.innerHTML = svg(IC.x);
       x.onclick = function () { if (np.busy) return; try { URL.revokeObjectURL(m.url); } catch (e) {} np.media.splice(i, 1); renderNpMedia(); };
       it.appendChild(x); box.appendChild(it);
+      if (m.trimBox) { box.appendChild(m.trimBox); m.trimBox = null; }
     });
     npCheck();
+  }
+  // pick the part of the video to post: Start / End sliders (non-admins: at most 3:00)
+  function trimmer(m, v, pd) {
+    var lim = X.isAdmin() ? Infinity : VIDEO_SEC, D = Math.floor(m.d * 10) / 10;
+    var box = el("div", "nptrim");
+    var info = el("div", "nptr-i");
+    function row(label) {
+      var r = el("label", "nptr-r"), t = el("span", "nptr-l", label), i = document.createElement("input");
+      i.type = "range"; i.min = "0"; i.max = String(D); i.step = "0.5"; r.appendChild(t); r.appendChild(i); box.appendChild(r); return i;
+    }
+    box.appendChild(el("div", "nptr-h", "✂️ Choose the part to post"));
+    var a = row("Start"), b = row("End");
+    box.appendChild(info);
+    function show() {
+      a.value = String(m.s); b.value = String(m.e);
+      info.textContent = dur(m.s) + " → " + dur(m.e) + "  (" + dur(m.e - m.s) + (lim < Infinity ? " of max 3:00" : "") + ")";
+      pd.textContent = dur(m.e - m.s);
+    }
+    a.oninput = function () {
+      if (np && np.busy) return show();
+      m.s = Math.min(Number(a.value), Math.max(0, D - 1));
+      if (m.e <= m.s + 1) m.e = Math.min(D, m.s + 1);
+      if (m.e - m.s > lim) m.e = m.s + lim;
+      show(); try { v.currentTime = m.s; } catch (e) {}
+    };
+    b.oninput = function () {
+      if (np && np.busy) return show();
+      m.e = Math.max(Number(b.value), 1);
+      if (m.s >= m.e - 1) m.s = Math.max(0, m.e - 1);
+      if (m.e - m.s > lim) m.s = m.e - lim;
+      show(); try { v.currentTime = Math.max(m.s, m.e - 2); } catch (e) {}
+    };
+    // preview plays only the chosen part
+    v.addEventListener("play", function () { if (v.currentTime < m.s - 0.3 || v.currentTime >= m.e - 0.2) v.currentTime = m.s; });
+    v.addEventListener("timeupdate", function () { if (v.currentTime >= m.e) { v.pause(); v.currentTime = m.s; } });
+    v.addEventListener("loadedmetadata", function () { if (m.s > 0) try { v.currentTime = m.s; } catch (e) {} });
+    show();
+    m.trimBox = box;
   }
   function loadImage(file) {
     return new Promise(function (ok, no) {
@@ -312,7 +353,8 @@
     if (!np || !f) return;
     npErr("");
     if (!/^video\//.test(f.type)) { npErr("Please choose a video file."); return; }
-    if (f.size > (canShrink() ? VIDEO_PICK_MAX : VIDEO_MAX)) { npErr("Video is too big. Try a shorter or lower-quality video."); return; }
+    var adm = X.isAdmin();
+    if (f.size > (adm ? Math.max(VIDEO_PICK_MAX, ADMIN_VIDEO_MAX) : canShrink() ? VIDEO_PICK_MAX : VIDEO_MAX)) { npErr("Video is too big. Try a shorter or lower-quality video."); return; }
     var type = /mp4/.test(f.type) ? "video/mp4" : /webm/.test(f.type) ? "video/webm" : /quicktime|mov/.test(f.type) ? "video/quicktime" : "";
     if (!type) { npErr("Use an MP4, WebM or MOV video."); return; }
     var url = URL.createObjectURL(f), v = document.createElement("video");
@@ -322,8 +364,10 @@
       if (done) return; done = true;
       var d = v.duration;
       if (!isFinite(d) || d <= 0) { URL.revokeObjectURL(url); npErr("Couldn't read this video. Try another one."); return; }
-      if (d > VIDEO_SEC + 0.5) { URL.revokeObjectURL(url); npErr("Video is " + dur(d) + " long. Videos can be up to 3:00."); return; }
-      var item = { t: "video", blob: f, type: type, url: url, d: d, w: v.videoWidth, h: v.videoHeight };
+      if (!adm && d > VIDEO_SEC + 0.5 && !canShrink()) { URL.revokeObjectURL(url); npErr("Video is " + dur(d) + " long. Videos can be up to 3:00, and this phone can't cut it. Trim it first."); return; }
+      // s / e = the part to post (chosen with the trimmer). Non-admins: at most 3:00.
+      var item = { t: "video", blob: f, type: type, url: url, d: d, s: 0, e: adm ? d : Math.min(d, VIDEO_SEC), w: v.videoWidth, h: v.videoHeight };
+      if (!adm && d > VIDEO_SEC + 0.5) npErr("Video is " + dur(d) + " long. Choose the part to post (up to 3:00).");
       np.media = [item]; renderNpMedia();
       posterOf(v, d).then(function (p) { item.poster = p; }).catch(function () {});
     };
@@ -430,16 +474,23 @@
         var draw = function () {
           if (v.ended || rec.state !== "recording") return;
           try { g.drawImage(v, 0, 0, cw, ch); } catch (e) {}
-          if (onp && m.d) onp(Math.min(1, v.currentTime / m.d));
+          var s0 = m.s || 0, e0 = m.e || m.d;
+          if (v.currentTime >= e0) { rec.stop(); return; }
+          if (onp && e0 > s0) onp(Math.max(0, Math.min(1, (v.currentTime - s0) / (e0 - s0))));
           (v.requestVideoFrameCallback ? v.requestVideoFrameCallback.bind(v) : requestAnimationFrame)(draw);
         };
         v.onended = function () { if (rec.state === "recording") rec.stop(); };
         v.onerror = function () { if (rec.state === "recording") rec.stop(); };
-        rec.start(1000);
+        var begin = function () {
+          rec.start(1000);
+          (v.paused ? v.play() : Promise.resolve()).then(draw, function (e) { try { rec.stop(); } catch (x) {} no(e); });
+        };
+        if (m.s > 0.2) { v.onseeked = function () { v.onseeked = null; begin(); }; v.currentTime = m.s; return; }
         v.currentTime = 0;
+        rec.start(1000);
         (v.paused ? v.play() : Promise.resolve()).then(draw, function (e) { try { rec.stop(); } catch (x) {} no(e); });
       };
-      Promise.resolve(started).then(function () { v.pause(); v.currentTime = 0; go(); }, function (e) { cleanup(); no(e); });
+      Promise.resolve(started).then(function () { v.pause(); go(); }, function (e) { cleanup(); no(e); });
     });
   }
 
@@ -451,14 +502,23 @@
     var media = np.media.slice(), out = [];
     var vid = media.filter(function (m) { return m.t === "video"; })[0];
     var chain = Promise.resolve();
-    if (vid && needShrink(vid) && canShrink()) {
+    var adm = X.isAdmin(), vmax = adm ? ADMIN_VIDEO_MAX : VIDEO_MAX;
+    var cut = vid && (vid.s > 0.3 || vid.e < vid.d - 0.3);
+    if (vid && !adm && vid.e - vid.s > VIDEO_SEC + 0.5) { np.busy = false; npCheck(); npErr("Choose a part up to 3:00."); return; }
+    if (cut) {
+      prog(0, "Cutting video… 0%");
+      chain = shrinkVideo(vid, function (f) { prog(f, "Cutting video… " + Math.round(f * 100) + "%"); }).then(function (r) {
+        vid.blob = r.blob; vid.type = r.type; vid.w = r.w; vid.h = r.h; vid.d = vid.e - vid.s; vid.s = 0; vid.e = vid.d;
+      }, function () { throw new Error("Couldn't cut this video. Trim it on your phone first."); });
+    } else if (vid && needShrink(vid) && canShrink() && (!adm || vid.d <= ADMIN_SHRINK_SEC)) {
       prog(0, "Compressing video… 0%");
       chain = shrinkVideo(vid, function (f) { prog(f, "Compressing video… " + Math.round(f * 100) + "%"); }).then(function (r) {
         if (r.blob.size < vid.blob.size) { vid.blob = r.blob; vid.type = r.type; vid.w = r.w; vid.h = r.h; }
-      }, function () { /* keep the original */ }).then(function () {
-        if (vid.blob.size > VIDEO_MAX) throw new Error("Video is too big (max 50 MB) and couldn't be made smaller. Try a shorter video.");
-      });
+      }, function () { /* keep the original */ });
     }
+    if (vid) chain = chain.then(function () {
+      if (vid.blob.size > vmax) throw new Error("Video is too big (max " + (adm ? 500 : 50) + " MB) and couldn't be made smaller. Try a shorter video.");
+    });
     chain = chain.then(function () {
       var total = media.reduce(function (a, m) { return a + m.blob.size; }, 0) || 1, sent = 0, c2 = Promise.resolve();
       media.forEach(function (m, i) {

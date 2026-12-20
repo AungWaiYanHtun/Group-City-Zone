@@ -120,3 +120,11 @@
 
 /* Support row on the Profile page */
 .pfsup{margin:10px 12px 4px;background:var(--card);border-radius:16px;overflow:hidden}
+
+/* v15.5 video trimmer */
+.nptrim{grid-column:1/-1;background:rgba(255,255,255,.05);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.nptr-h{font-weight:600;font-size:14px}
+.nptr-r{display:flex;align-items:center;gap:10px;font-size:13px}
+.nptr-l{width:40px;opacity:.75}
+.nptr-r input{flex:1;accent-color:#e0404a}
+.nptr-i{font-size:13px;opacity:.85}
