@@ -5,6 +5,7 @@
 // use the Cloudflare worker. All text from the server is put on the page with textContent (never innerHTML).
 (function () {
   "use strict";
+  var MYDAY_OFF = true;   // v15.6: My Day hidden everywhere (set false to bring it back)
   var CFG = window.GC_CONFIG || {};
   var API = String(CFG.API_URL || "").replace(/\/+$/, "");
   var BOT = String(CFG.BOT || "").replace(/^@/, "");
@@ -2121,6 +2122,7 @@
       $("sup-time").textContent = s ? listTime(s.at) : "";
       var badge = $("sup-badge"), n = Number(d.waiting) || 0;
       setCount(badge, $("sup-time"), admin ? n : 0, false, false);
+      var pb = $("pf-sup-badge"); if (pb) { pb.textContent = n > 99 ? "99+" : String(n); pb.classList.toggle("hide", !(admin && n > 0)); }
       if (d.settingsV !== undefined) syncPubInfo(d.settingsV);
       filterChats();
       warmFromSummary(d, admin);
@@ -3036,7 +3038,8 @@
   }
   $("pf-edit").onclick = function () { if (needChatHere()) openPEdit(); };
   $("pf-settings").onclick = function () { openSettings(); };
-  $("pf-myday").onclick = function () { if (needChatHere()) pickStory(); };
+  // v15.6: My Day is turned off; this button opens Support (admins: the support inbox)
+  $("pf-support").onclick = function () { if (!needChatHere()) return; if (getChat() && getChat().isAdmin) openThreads(); else openChat({ room: "support" }); };
   $("pf-avb").onclick = function () {
     var ph = myPhoto();
     if (ph) { openPView(); return; }
@@ -3198,7 +3201,8 @@
   function stLoadCache() {
     try { var o = JSON.parse(localStorage.getItem(STKEY) || "null"); if (o && o.o === cacheOwner() && Array.isArray(o.d)) { stories.list = o.d; stories.me = String(o.me || ""); } } catch (e) {}
   }
-  function activeStories() { var now = Date.now(); return stories.list.filter(function (s) { return s && Date.parse(s.exp) > now; }); }
+
+  function activeStories() { if (MYDAY_OFF) return []; var now = Date.now(); return stories.list.filter(function (s) { return s && Date.parse(s.exp) > now; }); }
   function seenSet() { try { var a = JSON.parse(localStorage.getItem(SEENSTKEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function markSeen(id) {
     var a = seenSet(); if (a.indexOf(id) >= 0) return;
@@ -3220,7 +3224,7 @@
     return !!g;
   }
   function loadStories(force) {
-    if (!chatReady()) return Promise.resolve(false);
+    if (MYDAY_OFF || !chatReady()) { if (MYDAY_OFF) renderDays(); return Promise.resolve(false); }
     if (!stories.list.length && !stories.at) stLoadCache();
     if (stories.busy || (!force && Date.now() - stories.at < STORIES_TTL)) { storiesChanged(); return Promise.resolve(false); }
     stories.busy = true;
@@ -3244,7 +3248,7 @@
   // the strip at the top of the Messages tab: Add (own photo + green plus), then people with active stories
   function renderDays() {
     var box = $("days"); box.textContent = "";
-    var on = current === "msg" && chatReady() && !sq.msg.trim();
+    var on = !MYDAY_OFF && current === "msg" && chatReady() && !sq.msg.trim();
     box.classList.toggle("hide", !on);
     if (!on) return;
     var u = anyUser() || {};

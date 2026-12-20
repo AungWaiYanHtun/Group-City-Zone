@@ -916,3 +916,7 @@ html[data-preset="gold"]{--bg:#0d0c0a;--card:#17150f;--sec:#080706;--text:#f5efe
 .dlg.danger .dlgb.yes{background:#e5534b;color:#fff;box-shadow:0 6px 16px rgba(229,83,75,.3)}
 .dlgbg.out{opacity:0;transition:opacity .15s}.dlg.out{transform:scale(.94);transition:transform .15s}
 @keyframes dlgin{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}
+
+/* v15.6: Support button in the profile (replaces My Day) */
+#pf-support{position:relative}
+.iabadge{position:absolute;top:6px;right:10px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e5534b;color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700}
