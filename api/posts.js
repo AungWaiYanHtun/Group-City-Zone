@@ -251,6 +251,15 @@ module.exports = async (req, res) => {
     if (req.method === "GET") {
       const q = L.query(req);
       const view = String(q.view || "");
+      if (view === "mygifts") {   // v15.24: Profile → My Gifts (gifts I received)
+        const bf = /^\d{1,18}$/.test(String(q.before || "")) ? q.before : undefined;
+        const d = await db("mygifts", { me: me, before: bf });
+        const rows = d.rows || [];
+        const users = await L.usersById(rows.map((r) => r.from_id));
+        const gi = (id) => GIFTS.find((x) => x.id === id) || { emoji: "🎁", name: String(id) };
+        const sum = GIFTS.map((g) => { const s = (d.sum || []).find((x) => x.gift === g.id); return { id: g.id, emoji: g.emoji, name: g.name, n: s ? Number(s.n) || 0 : 0, coins: s ? Number(s.coins) || 0 : 0 }; });
+        return L.json(res, 200, { ok: true, sum: sum, more: rows.length >= 50, gifts: rows.map((r) => { const u = users[String(r.from_id)], g = gi(r.gift); return { id: Number(r.id), post: Number(r.post_id), u: L.userHash(String(r.from_id)), name: L.displayName(u), photo: (u && u.photo_url) || "", pv: u && u.pv, emoji: g.emoji, gift: g.name, coins: Number(r.coins) || 0, at: r.created_at }; }) });
+      }
       if (view === "gifts") {
         const out = { ok: true, gifts: GIFTS };
         if (/^\d{1,18}$/.test(String(q.id || ""))) {
@@ -286,7 +295,8 @@ module.exports = async (req, res) => {
       }
       const f = { me: me, limit: PAGE };
       if (/^\d{1,18}$/.test(String(q.before || ""))) f.before = q.before;
-      if (q.u) { const uid = await uidFromHash(String(q.u)); if (!uid) return L.json(res, 200, { ok: true, posts: [], more: false, me: L.userHash(me) }); f.uid = uid; }
+      if (q.mine) f.uid = me;   // v15.22: Profile → My posts
+      else if (q.u) { const uid = await uidFromHash(String(q.u)); if (!uid) return L.json(res, 200, { ok: true, posts: [], more: false, me: L.userHash(me) }); f.uid = uid; }
       const d = await db("feed", f);
       const rows = d.rows || [];
       return L.json(res, 200, { ok: true, me: L.userHash(me), more: rows.length === PAGE, posts: await withAuthors(rows, d.liked, me, admin) });
