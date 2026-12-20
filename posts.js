@@ -104,9 +104,12 @@
     var q = S.q.trim().toLowerCase(); if (!q) return true;
     return (t(p.name) + "\n" + t(p.text)).toLowerCase().indexOf(q) >= 0;
   }
+  // v15.13: a playing video keeps playing when the feed is redrawn (same element is moved, not rebuilt)
+  var keepMedia = {}, vidPos = {};
   function render() {
     var f = feedBox(); if (!f) return;
-    pauseAll();
+    keepMedia = {};
+    Array.prototype.forEach.call(f.querySelectorAll(".pcard[data-id]"), function (c) { var m = c.querySelector(".pmwrap"); if (m) keepMedia[c.getAttribute("data-id")] = m; });
     f.textContent = "";
     if (!S.q.trim()) f.appendChild(composer());
     if (S.missing) { var m = el("div", "msg err", "Admin: " + S.missing); m.style.margin = "10px 12px"; f.appendChild(m); }
@@ -170,7 +173,11 @@
       if (long) { var sm = el("button", "psee", "See more"); sm.type = "button"; sm.onclick = function () { tx.textContent = p.text; }; tx.appendChild(sm); }
       c.appendChild(tx);
     }
-    if (p.media && p.media.length) c.appendChild(mediaBox(p.media));
+    if (p.media && p.media.length) {
+      var old = keepMedia[String(p.id)], key = JSON.stringify(p.media);
+      if (old && old.getAttribute("data-k") === key) { c.appendChild(old); delete keepMedia[String(p.id)]; }
+      else { var mb = mediaBox(p.media, p.id); mb.classList.add("pmwrap"); mb.setAttribute("data-k", key); c.appendChild(mb); }
+    }
     var a = el("div", "pacts");
     var lk = actBtn(IC.heart, p.likes, "Like"); lk.classList.toggle("on", !!p.liked);
     lk.onclick = function () { like(p, lk); };
@@ -187,7 +194,7 @@
     return b;
   }
   function setAct(b, n, label) { b.querySelector("span").textContent = n ? X.fmt(n) : label; }
-  function mediaBox(media) {
+  function mediaBox(media, pid) {
     var v = media.filter(function (m) { return m.t === "video"; })[0];
     if (v) {
       var box = el("div", "pmedia pvid");
@@ -197,6 +204,16 @@
       vid.setAttribute("controlsList", "nodownload"); if (v.poster) vid.poster = v.poster;
       if (v.w && v.h) box.style.aspectRatio = Math.max(1.25, Math.min(1.9, v.w / v.h)).toFixed(3);   // tall videos: short 5:4 frame, video fits inside (fullscreen shows it big)
       vid.addEventListener("play", function () { pauseAll(vid); });
+      // remember where it was; after a network drop, reload and continue from there instead of 0:00
+      var was = false, tries = 0;
+      vid.addEventListener("timeupdate", function () { if (vid.currentTime > 0.5) vidPos[pid] = vid.currentTime; was = !vid.paused; });
+      vid.addEventListener("loadedmetadata", function () { var t0 = vidPos[pid]; if (t0 && t0 < (vid.duration || 0) - 1 && vid.currentTime < 0.5) { try { vid.currentTime = t0; } catch (e) {} } });
+      vid.addEventListener("ended", function () { delete vidPos[pid]; });
+      vid.addEventListener("error", function () {
+        if (tries++ >= 3 || !vidPos[pid]) return;
+        var go = was;
+        setTimeout(function () { try { vid.load(); if (go) vid.play().catch(function () {}); } catch (e) {} }, 1500 * tries);
+      });
       box.appendChild(vid);
       if (v.d) box.appendChild(el("span", "pdur", dur(v.d)));
       // v15.7: centred on a full-width backdrop (blurred poster) so tall videos don't sit on the left
@@ -224,7 +241,11 @@
   function pauseAll(except) { Array.prototype.forEach.call(document.querySelectorAll("#feed video"), function (v) { if (v !== except) { try { v.pause(); } catch (e) {} } }); }
   function findPost(id) { for (var i = 0; i < S.list.length; i++) if (S.list[i].id === id) return S.list[i]; return null; }
   function cardOf(id) { return document.querySelector('#feed .pcard[data-id="' + id + '"]'); }
-  function refreshCard(p) { var o = cardOf(p.id); if (o) o.parentNode.replaceChild(card(p), o); }
+  function refreshCard(p) {
+    var o = cardOf(p.id); if (!o) return;
+    var m = o.querySelector(".pmwrap"); keepMedia = {}; if (m) keepMedia[String(p.id)] = m;
+    o.parentNode.replaceChild(card(p), o); keepMedia = {};
+  }
 
   function like(p, b) {
     var on = !p.liked;
