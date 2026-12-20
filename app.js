@@ -3593,6 +3593,14 @@
     haptic: haptic, open: open, fmt: fmt, cfg: CFG, inTg: inTg, tg: tg, appLink: appLink
   };
   if (window.GCFeed && GCFeed.init) GCFeed.init();
+  // v15.22: Profile tabs — My promoted groups / My posts
+  function pfTab(which) {   // "groups" | "posts" | "gifts" (v15.24)
+    $("pft-groups").classList.toggle("on", which === "groups"); $("pft-posts").classList.toggle("on", which === "posts"); $("pft-gifts").classList.toggle("on", which === "gifts");
+    $("mine").classList.toggle("hide", which !== "groups"); $("myposts").classList.toggle("hide", which !== "posts"); $("mygifts").classList.toggle("hide", which !== "gifts");
+    if (which === "posts" && window.GCFeed && GCFeed.mine) GCFeed.mine($("myposts"));
+    if (which === "gifts" && window.GCFeed && GCFeed.myGifts) GCFeed.myGifts($("mygifts"));
+  }
+  if ($("pft-groups")) { $("pft-groups").onclick = function () { pfTab("groups"); }; $("pft-posts").onclick = function () { pfTab("posts"); }; $("pft-gifts").onclick = function () { pfTab("gifts"); }; }
   chips(); catPicker(); prices(); renderAccount(); netUpdate(); searchBar();
   if (loggedIn()) { catAdminCheck(); loadMyUrls(); }   // shows ✏️ Edit on the home chips for the admin
   applyPubInfo();   // cached custom name / photo of the public chat on the Messages row

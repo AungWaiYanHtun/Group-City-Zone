@@ -237,7 +237,7 @@
     return c;
   }
 
-  function card(p) {
+  function card(p, own) {
     var c = el("article", "pcard"); c.setAttribute("data-id", p.id);
     var h = el("div", "phead");
     h.appendChild(X.uAvatar({ u: p.u, pv: p.pv, photo: p.photo, name: p.name }, "av pfav"));
@@ -254,7 +254,7 @@
       c.appendChild(tx);
     }
     if (p.media && p.media.length) {
-      var old = keepMedia[String(p.id)], key = JSON.stringify(p.media);
+      var old = own ? null : keepMedia[String(p.id)], key = JSON.stringify(p.media);
       if (old && old.getAttribute("data-k") === key) { c.appendChild(old); delete keepMedia[String(p.id)]; }
       else { var mb = mediaBox(p.media, p.id); mb.classList.add("pmwrap"); mb.setAttribute("data-k", key); c.appendChild(mb); }
       var mw = c.querySelector(".pmwrap"), ob = mw && mw.querySelector(".pviews"); if (ob) ob.remove();
@@ -387,7 +387,88 @@
       if (d._status === 404) dropPost(p.id);
     }).catch(function () { p.liked = !on; p.likes = Math.max(0, p.likes + (on ? -1 : 1)); b.classList.toggle("on", p.liked); setAct(b, p.likes, "Like"); });
   }
-  function dropPost(id) { S.list = S.list.filter(function (q) { return q.id !== id; }); var o = cardOf(id); if (o) o.remove(); }
+  function dropPost(id) {
+    S.list = S.list.filter(function (q) { return q.id !== id; }); MY.list = MY.list.filter(function (q) { return q.id !== id; });
+    Array.prototype.forEach.call(document.querySelectorAll('.pcard[data-id="' + id + '"]'), function (o) { o.remove(); });
+    if (MY.box && !MY.list.length && MY.at) renderMine();
+  }
+  // v15.24: Profile → My Gifts — gifts I received, kept in my collection (also after the post is deleted)
+  var MG = { box: null, sum: [], list: [], more: false, busy: false, at: 0, err: "" };
+  function loadGifts(fresh) {
+    if (MG.busy || !X.chatReady()) return;
+    MG.busy = true; MG.err = ""; renderGifts();
+    var last = !fresh && MG.list.length ? MG.list[MG.list.length - 1].id : 0;
+    api("/api/posts?view=mygifts" + (last ? "&before=" + last : "")).then(function (d) {
+      MG.busy = false;
+      if (err401(d)) return;
+      if (!d.ok) { MG.err = d.message || "Couldn't load your gifts."; renderGifts(); return; }
+      MG.sum = d.sum || []; var g = d.gifts || [];
+      MG.list = fresh ? g : MG.list.concat(g); MG.more = !!d.more; MG.at = Date.now(); renderGifts();
+    }).catch(function () { MG.busy = false; MG.err = "Couldn't connect. Check your connection."; renderGifts(); });
+  }
+  function renderGifts() {
+    var b = MG.box; if (!b) return;
+    b.textContent = "";
+    if (!MG.at) { if (MG.err) { var e0 = el("div", "empty", MG.err); b.appendChild(e0); } else b.appendChild(cmSkel(3)); return; }
+    var total = 0, count = 0; MG.sum.forEach(function (s) { total += s.coins; count += s.n; });
+    var head = el("div", "mgtot"); head.appendChild(el("b", null, X.fmt(count) + " gifts")); head.appendChild(el("span", null, "🪙 " + X.fmt(total) + " City Coins"));
+    b.appendChild(head);
+    var grid = el("div", "mggrid");
+    MG.sum.forEach(function (s) {
+      var c = el("div", "mgcell" + (s.n ? "" : " none"));
+      c.appendChild(el("div", "mgemo", s.emoji)); c.appendChild(el("div", "mgnm", s.name)); c.appendChild(el("div", "mgn", "×" + X.fmt(s.n)));
+      grid.appendChild(c);
+    });
+    b.appendChild(grid);
+    if (!MG.list.length) { var e = el("div", "empty"); e.appendChild(el("b", null, "No gifts yet")); e.appendChild(document.createTextNode("Gifts people send to your posts are kept here.")); b.appendChild(e); return; }
+    var l = el("div", "pgsent mglist");
+    MG.list.forEach(function (g) {
+      var r = el("div", "pgrow");
+      r.appendChild(X.uAvatar({ u: g.u, pv: g.pv, photo: g.photo, name: g.name }, "av cmav"));
+      var w = el("div", "pgw"); w.appendChild(el("b", null, g.name)); w.appendChild(el("span", null, X.listTime(g.at)));
+      r.appendChild(w); r.appendChild(el("span", "pgr", g.emoji + " " + g.coins + " 🪙"));
+      l.appendChild(r);
+    });
+    b.appendChild(l);
+    if (MG.busy) { var sp = el("div", "pmore"); sp.appendChild(el("span", "spin")); b.appendChild(sp); }
+    else if (MG.more) { var mo = el("div", "pmore"), m = el("button", "pill", "Load more"); m.type = "button"; m.onclick = function () { loadGifts(false); }; mo.appendChild(m); b.appendChild(mo); }
+  }
+  // v15.22: Profile → My posts (only my own posts, newest first)
+  var MY = { box: null, list: [], more: true, busy: false, at: 0, err: "" };
+  function loadMine(fresh) {
+    if (MY.busy || !X.chatReady()) return;
+    if (!fresh && !MY.more) return;
+    MY.busy = true; MY.err = ""; renderMine();
+    var last = !fresh && MY.list.length ? MY.list[MY.list.length - 1].id : 0;
+    api("/api/posts?mine=1" + (last ? "&before=" + last : "")).then(function (d) {
+      MY.busy = false;
+      if (err401(d)) return;
+      if (!d.ok) { MY.err = d.message || "Couldn't load your posts."; renderMine(); return; }
+      var ps = Array.isArray(d.posts) ? d.posts : [];
+      if (fresh) MY.list = ps; else ps.forEach(function (p) { if (!MY.list.some(function (q) { return q.id === p.id; })) MY.list.push(p); });
+      MY.more = !!d.more; MY.at = Date.now(); renderMine();
+    }).catch(function () { MY.busy = false; MY.err = "Couldn't connect. Check your connection."; renderMine(); });
+  }
+  function renderMine() {
+    var b = MY.box; if (!b) return;
+    b.textContent = "";
+    var l = el("div", "plist mylist");
+    MY.list.forEach(function (p) { l.appendChild(card(p, true)); });
+    b.appendChild(l);
+    if (!MY.list.length) {
+      if (MY.busy || !MY.at) b.appendChild(skel(2));
+      else {
+        var e = el("div", "empty");
+        if (MY.err) { e.appendChild(el("b", null, "Couldn't load your posts")); e.appendChild(document.createTextNode(MY.err)); }
+        else { e.appendChild(el("b", null, "No posts yet")); e.appendChild(document.createTextNode("Share your first photo or video!")); }
+        var nb = el("button", "big", MY.err ? "Try again" : "＋ New post"); nb.type = "button"; nb.onclick = function () { if (MY.err) loadMine(true); else openNew(); };
+        e.appendChild(nb); b.appendChild(e);
+      }
+      return;
+    }
+    if (MY.busy) { var sp = el("div", "pmore"); sp.appendChild(el("span", "spin")); b.appendChild(sp); }
+    else if (MY.more) { var mo = el("div", "pmore"), m = el("button", "pill", "Load more"); m.type = "button"; m.onclick = function () { loadMine(false); }; mo.appendChild(m); b.appendChild(mo); }
+  }
   function delPost(p) {
     X.dialog({ title: "Delete post?", text: p.mine ? "This post, its comments and likes will be deleted." : "Admin: delete this post by " + p.name + "?", ok: "Delete", danger: true }, function (yes) {
       if (!yes) return;
@@ -699,7 +780,7 @@
     }).then(function (d) {
       if (err401(d)) throw new Error("Please log in again.");
       if (!d.ok) throw new Error(d.message || "Couldn't post.");
-      S.list.unshift(d.post);
+      S.list.unshift(d.post); if (MY.at) { MY.list.unshift(d.post); renderMine(); }
       if (np) { np.busy = false; if (X.top() === "v-npost") X.goBack(); }
       render(); window.scrollTo(0, 0); toast("Posted ✅");
     }).catch(function (e) {
@@ -930,7 +1011,9 @@
     show: function (ok) { if (X) show(ok); },
     openPost: function (id) { id = Number(id) || 0; if (!id) return; S.pinId = id; tryPin(); },
     filter: function (q) { S.q = String(q || ""); if (X && X.current() === "msg") render(); },
-    reset: function () { SEEN = null; VQ = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gcfeed1:") === 0) localStorage.removeItem(k); }); } catch (e) {} CM_CACHE = {}; S.cached = false; S.list = []; S.at = 0; S.more = true; S.err = ""; var f = X && $("feed"); if (f) f.textContent = ""; },
+    myGifts: function (box) { if (!X) return; MG.box = box; renderGifts(); if (!MG.at || Date.now() - MG.at > PAGE_TTL) loadGifts(true); },
+    mine: function (box) { if (!X) return; MY.box = box; renderMine(); if (!MY.at || Date.now() - MY.at > PAGE_TTL) loadMine(true); },
+    reset: function () { MG.sum = []; MG.list = []; MG.at = 0; if (MG.box) MG.box.textContent = ""; MY.list = []; MY.at = 0; MY.more = true; if (MY.box) MY.box.textContent = ""; SEEN = null; VQ = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gcfeed1:") === 0) localStorage.removeItem(k); }); } catch (e) {} CM_CACHE = {}; S.cached = false; S.list = []; S.at = 0; S.more = true; S.err = ""; var f = X && $("feed"); if (f) f.textContent = ""; },
     onClose: function (id) {
       if (id === "v-npost" && np) { np.media.forEach(function (m) { try { URL.revokeObjectURL(m.url); } catch (e) {} }); np = null; }
       if (id === "v-cmt") cm = null;
