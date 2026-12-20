@@ -271,7 +271,7 @@ module.exports = async (req, res) => {
         const ownPost = String(post.user_id) === String(me), cl = new Set((cd.liked || []).map(Number));
         return L.json(res, 200, { ok: true, comments: rows.map((r) => {
           const uid = String(r.user_id), u = users[uid];
-          const c = { id: Number(r.id), u: L.userHash(uid), name: L.displayName(u), photo: (u && u.photo_url) || "", text: String(r.text || ""), at: r.created_at, mine: uid === String(me), can: uid === String(me) || ownPost || admin,
+          const c = { id: Number(r.id), u: L.userHash(uid), name: L.displayName(u), photo: (u && u.photo_url) || "", text: String(r.text || ""), at: r.created_at, mine: uid === String(me), can: uid === String(me) || admin,
             r: r.reply_to ? Number(r.reply_to) : 0, likes: Number(r.like_count) || 0, liked: cl.has(Number(r.id)) };
           if (u && u.pv) c.pv = u.pv;
           return c;
@@ -352,7 +352,7 @@ module.exports = async (req, res) => {
     if (action === "uncomment") {
       const c = (await db("getcomment", { id: id })).row;
       if (!c) return L.json(res, 200, { ok: true, id: Number(id) });
-      if (c.user_id !== String(me) && c.owner !== String(me) && !admin) return L.fail(res, 403, "You can't delete this comment.");
+      if (c.user_id !== String(me) && !admin) return L.fail(res, 403, "You can't delete this comment.");
       const d = await db("uncomment", { id: id });
       return L.json(res, 200, { ok: true, id: Number(id), comments: Number(d.comments) || 0 });
     }
