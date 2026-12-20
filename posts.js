@@ -8,6 +8,41 @@
   var np = null;   // new post draft {text, media:[{t, file, url, w, h, d}], busy}
   var cm = null;   // open comments {post}
   var PAGE_TTL = 60 * 1000;
+  // v15.16: show posts and comments at once — last feed is kept on the phone, comments are kept per post,
+  // and grey "shadow" cards show while the first load runs (no more "No posts yet" / "Loading…" flash)
+  var CACHE_N = 15, CM_CACHE = {}, CM_REQ = {};
+  function feedKey() { var c = X && X.getChat && X.getChat(), id = c && c.user && c.user.id; return id ? "gcfeed1:" + id : ""; }
+  function saveFeed() { var k = feedKey(); if (!k) return; try { localStorage.setItem(k, JSON.stringify({ at: Date.now(), list: S.list.slice(0, CACHE_N) })); } catch (e) {} }
+  function readFeed() {
+    var k = feedKey(); if (!k) return false;
+    try { var d = JSON.parse(localStorage.getItem(k) || "null"); if (d && Array.isArray(d.list) && d.list.length) { S.list = d.list; S.cached = true; return true; } } catch (e) {}
+    return false;
+  }
+  function skel(n) {
+    var w = el("div", "plist pskel");
+    for (var i = 0; i < n; i++) {
+      var c = el("div", "pcard sk");
+      c.innerHTML = '<div class="phead"><i class="sk-av"></i><div class="sk-lines"><i class="sk-l w40"></i><i class="sk-l w20"></i></div></div>' +
+        '<div class="sk-txt"><i class="sk-l w90"></i><i class="sk-l w60"></i></div><i class="sk-media"></i><div class="sk-acts"><i class="sk-l w15"></i><i class="sk-l w15"></i><i class="sk-l w15"></i></div>';
+      w.appendChild(c);
+    }
+    return w;
+  }
+  function cmSkel(n) {
+    var w = el("div", "cmskel");
+    for (var i = 0; i < n; i++) { var r = el("div", "cmrow sk"); r.innerHTML = '<i class="sk-av sm"></i><div class="sk-bub"><i class="sk-l w30"></i><i class="sk-l w' + (i % 2 ? "60" : "90") + '"></i></div>'; w.appendChild(r); }
+    return w;
+  }
+  // start loading comments early (finger down on the Comment button) and share the request
+  function fetchComments(id) {
+    if (CM_REQ[id]) return CM_REQ[id];
+    var pr = api("/api/posts?view=comments&id=" + id).then(function (d) {
+      delete CM_REQ[id];
+      if (d && d.ok) CM_CACHE[id] = d.comments || [];
+      return d;
+    }, function (e) { delete CM_REQ[id]; throw e; });
+    CM_REQ[id] = pr; return pr;
+  }
 
   function svg(path, cls) { return '<svg class="' + (cls || "") + '" viewBox="0 0 24 24" aria-hidden="true">' + path + "</svg>"; }
   var IC = {
@@ -81,8 +116,9 @@
     var f = feedBox(); if (!f) return;
     f.classList.toggle("hide", !ok);
     if (!ok) return;
+    if (!S.list.length && !S.at) readFeed();
     if (!f.firstChild) render();
-    if (!S.list.length || Date.now() - S.at > PAGE_TTL) load(true);
+    if (S.cached || !S.list.length || Date.now() - S.at > PAGE_TTL) load(true);
   }
   function load(fresh) {
     if (S.busy || !X.chatReady()) return;
@@ -96,7 +132,8 @@
       var ps = Array.isArray(d.posts) ? d.posts : [];
       S.missing = d.needSql || "";
       if (fresh) S.list = ps; else ps.forEach(function (p) { if (!S.list.some(function (q) { return q.id === p.id; })) S.list.push(p); });
-      S.more = !!d.more; S.at = Date.now();
+      S.more = !!d.more; S.at = Date.now(); S.cached = false;
+      if (fresh) saveFeed();
       render(); tryPin();
     }).catch(function () { S.busy = false; S.err = "Couldn't connect. Check your connection."; render(); });
   }
@@ -160,7 +197,8 @@
     var shown = S.list.filter(match);
     shown.forEach(function (p) { list.appendChild(card(p)); });
     f.appendChild(list);
-    if (!shown.length && !S.busy) {
+    if (!shown.length && !S.q.trim() && !S.err && (S.busy || !S.at)) f.appendChild(skel(3));
+    else if (!shown.length && !S.busy) {
       var e = el("div", "empty");
       if (S.err) { e.appendChild(el("b", null, "Couldn't load posts")); e.appendChild(document.createTextNode(S.err)); var b = el("button", "big", "Try again"); b.type = "button"; b.onclick = function () { load(true); }; e.appendChild(b); }
       else if (S.q.trim()) e.textContent = "No posts found";
@@ -223,6 +261,7 @@
     var lk = actBtn(IC.heart, p.likes, "Like"); lk.classList.toggle("on", !!p.liked);
     lk.onclick = function () { like(p, lk); };
     var cb = actBtn(IC.cmt, p.comments, "Comment"); cb.onclick = function () { openComments(p); };
+    cb.addEventListener("pointerdown", function () { if (X.chatReady()) fetchComments(p.id).catch(function () {}); }, { passive: true });
     var gb = actBtn(IC.gift, p.gifts, "Gift"); gb.classList.add("gift"); gb.onclick = function () { openGift(p); };
     a.appendChild(lk); a.appendChild(cb); a.appendChild(gb);
     if (p.coins) { var co = el("span", "pcoins", "🪙 " + X.fmt(p.coins)); co.title = "City Coins received"; gb.appendChild(co); }   // inside Gift, so the 3 buttons stay left / centre / right
@@ -628,13 +667,17 @@
     var rb = $("cm-reply"); if (rb) rb.classList.add("hide");
     $("cm-title").textContent = "Comments" + (p.comments ? " · " + p.comments : "");
     $("cm-text").value = ""; $("cm-text").style.height = "";
-    var l = $("cm-list"); l.textContent = ""; l.appendChild(el("div", "cempty", "Loading…"));
+    var l = $("cm-list"); l.textContent = "";
+    var had = CM_CACHE[p.id];
+    if (had) { cm.list = had.slice(); renderComments(); }                       // shown at once, refreshed below
+    else if (p.comments) l.appendChild(cmSkel(Math.min(4, p.comments)));
+    else renderComments();
     X.openScreen("v-cmt");
-    api("/api/posts?view=comments&id=" + p.id).then(function (d) {
+    fetchComments(p.id).then(function (d) {
       if (!cm || cm.post !== p || err401(d)) return;
-      if (!d.ok) { l.textContent = ""; l.appendChild(el("div", "cempty", d.message || "Couldn't load comments.")); return; }
-      cm.list = d.comments || []; renderComments();
-    }).catch(function () { if (cm && cm.post === p) { l.textContent = ""; l.appendChild(el("div", "cempty", "Couldn't connect.")); } });
+      if (!d.ok) { if (!had) { l.textContent = ""; l.appendChild(el("div", "cempty", d.message || "Couldn't load comments.")); } return; }
+      cm.list = (d.comments || []).slice(); cm.keepScroll = !!had; renderComments();
+    }).catch(function () { if (cm && cm.post === p && !had) { l.textContent = ""; l.appendChild(el("div", "cempty", "Couldn't connect.")); } });
   }
   // v15.12: comments with Like · Reply · ⋮ (Copy / Delete); replies sit under the comment they answer
   function rootOf(c, by) { var x = c, n = 0; while (x.r && by[x.r] && n++ < 50) x = by[x.r]; return x; }
@@ -725,7 +768,7 @@
       api("/api/posts", { action: "uncomment", id: c.id }).then(function (d) {
         if (!d.ok) { toast(d.message || "Couldn't delete.", true); return; }
         if (!cm) return;
-        cm.list = cm.list.filter(function (q) { return q.id !== c.id; });
+        cm.list = cm.list.filter(function (q) { return q.id !== c.id; }); CM_CACHE[cm.post.id] = cm.list.slice();
         if (cm.reply && cm.reply.id === c.id) setReply(null);
         cm.keepScroll = true; renderComments();
         cm.post.comments = d.comments != null ? d.comments : Math.max(0, cm.post.comments - 1); refreshCard(cm.post);
@@ -747,7 +790,7 @@
       p.comments = d.comments || p.comments + 1; refreshCard(p);
       if (cm && cm.post === p) {
         var wasReply = !!cm.reply;
-        cm.list.push(d.comment); setReply(null);
+        cm.list.push(d.comment); setReply(null); CM_CACHE[cm.post.id] = cm.list.slice();
         cm.keepScroll = wasReply; renderComments();
         $("cm-title").textContent = "Comments · " + p.comments;
       }
@@ -834,7 +877,7 @@
     show: function (ok) { if (X) show(ok); },
     openPost: function (id) { id = Number(id) || 0; if (!id) return; S.pinId = id; tryPin(); },
     filter: function (q) { S.q = String(q || ""); if (X && X.current() === "msg") render(); },
-    reset: function () { S.list = []; S.at = 0; S.more = true; S.err = ""; var f = X && $("feed"); if (f) f.textContent = ""; },
+    reset: function () { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gcfeed1:") === 0) localStorage.removeItem(k); }); } catch (e) {} CM_CACHE = {}; S.cached = false; S.list = []; S.at = 0; S.more = true; S.err = ""; var f = X && $("feed"); if (f) f.textContent = ""; },
     onClose: function (id) {
       if (id === "v-npost" && np) { np.media.forEach(function (m) { try { URL.revokeObjectURL(m.url); } catch (e) {} }); np = null; }
       if (id === "v-cmt") cm = null;
