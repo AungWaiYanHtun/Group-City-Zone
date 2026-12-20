@@ -136,8 +136,6 @@
 .pvbg>.pvid video{width:100%;height:100%;object-fit:contain;background:transparent}
 .pvbg>.pgrid.n1 img{object-fit:contain;background:transparent}
 .pvbg>.pvid{max-height:48vh}
-.pvbg>.pvid video{object-fit:cover}
-.pvbg>.pvid video:fullscreen,.pvbg>.pvid video:-webkit-full-screen{object-fit:contain}
 /* v15.10: Like left, Comment centre, Gift right */
 .pacts{justify-content:space-between;padding:4px 10px 6px}
 .pacts>.pact{flex:0 0 auto}
