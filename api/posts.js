@@ -214,7 +214,7 @@ function shapePost(r, users, me, admin, liked) {
   const p = {
     id: Number(r.id), u: L.userHash(uid), name: L.displayName(u), photo: (u && u.photo_url) || "",
     text: String(r.text || ""), media: shapeMedia(r.media), at: r.created_at,
-    likes: Number(r.like_count) || 0, comments: Number(r.comment_count) || 0, gifts: Number(r.gift_count) || 0, coins: Number(r.gift_coins) || 0,
+    views: Number(r.view_count) || 0, likes: Number(r.like_count) || 0, comments: Number(r.comment_count) || 0, gifts: Number(r.gift_count) || 0, coins: Number(r.gift_coins) || 0,
     liked: !!liked, mine: uid === String(me)
   };
   if (u && u.pv) p.pv = u.pv;
@@ -344,6 +344,13 @@ module.exports = async (req, res) => {
       const ins = await db("create", { uid: me, text: text, media: media });
       if (!ins.row) return L.fail(res, 500, "Post was not saved. Please try again.");
       return L.json(res, 200, { ok: true, post: (await withAuthors([ins.row], [], me, admin))[0] });
+    }
+
+    if (action === "views") {   // v15.18: posts this person saw in the feed (counted once per person)
+      const ids = (Array.isArray(b.ids) ? b.ids : []).map((x) => String(x)).filter((x) => /^\d{1,18}$/.test(x)).slice(0, 30);
+      if (!ids.length) return L.json(res, 200, { ok: true, views: {} });
+      const d = await db("views", { ids: ids, me: me });
+      return L.json(res, 200, { ok: true, views: d.views || {} });
     }
 
     const id = String(b.id || "");
