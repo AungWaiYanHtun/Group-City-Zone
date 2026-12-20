@@ -705,6 +705,7 @@
     if (to && to.u !== c.u) { tx.appendChild(el("span", "cmto", "@" + String(to.name || "").split(" ")[0] + " ")); }
     tx.appendChild(document.createTextNode(c.text));
     b.appendChild(tx);
+    holdMenu(b, c);   // v15.17: press and hold the comment for Copy / Delete
     col.appendChild(b);
     // action line at the end of the comment: time · Like · Reply · ⋮
     var a = el("div", "cmacts");
@@ -714,9 +715,6 @@
     a.appendChild(lk);
     var rp = el("button", "cmact", "Reply"); rp.type = "button"; rp.onclick = function () { setReply(c); };
     a.appendChild(rp);
-    var mo = el("button", "cmact cmmore"); mo.type = "button"; mo.setAttribute("aria-label", "More"); mo.innerHTML = svg(IC.more);
-    mo.onclick = function () { commentMenu(c); };
-    a.appendChild(mo);
     if (c.likes) { var lc = el("span", "cmlikes"); lc.innerHTML = svg(IC.heart); lc.appendChild(el("span", null, X.fmt(c.likes))); a.appendChild(lc); }
     col.appendChild(a);
     r.appendChild(col);
@@ -747,15 +745,23 @@
     bar.classList.toggle("hide", !c);
     if (c) { $("cm-reply-t").textContent = "Replying to " + c.name; $("cm-text").focus(); }
   }
+  function holdMenu(node, c) {
+    var tm = 0, sx = 0, sy = 0;
+    function stop() { if (tm) { clearTimeout(tm); tm = 0; } node.classList.remove("hold"); }
+    node.addEventListener("pointerdown", function (e) {
+      sx = e.clientX; sy = e.clientY; stop(); node.classList.add("hold");
+      tm = setTimeout(function () { tm = 0; node.classList.remove("hold"); try { if (navigator.vibrate) navigator.vibrate(15); } catch (x) {} commentMenu(c); }, 450);
+    });
+    node.addEventListener("pointermove", function (e) { if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) stop(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) { node.addEventListener(ev, stop); });
+    node.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  }
   function commentMenu(c) {
     var bg = el("div", "sheetbg"), sh = el("div", "sheet cmsheet");
     function close() { bg.remove(); }
     function item(label, fn, danger) { var b = el("button", "cmsi" + (danger ? " danger" : ""), label); b.type = "button"; b.onclick = function () { close(); fn(); }; sh.appendChild(b); }
-    item("↩️ Reply", function () { setReply(c); });
-    item(c.liked ? "💔 Unlike" : "❤️ Like", function () { likeComment(c); });
-    item("📋 Copy text", function () {
-      var done = function () { toast("Copied."); };
-      try { navigator.clipboard.writeText(c.text).then(done, function () { toast("Couldn't copy.", true); }); } catch (e) { toast("Couldn't copy.", true); }
+    item("📋 Copy", function () {
+      copyText(c.text, "Copied.");
     });
     if (c.can) item("🗑️ Delete", function () { delComment(c); }, true);
     item("Cancel", function () {});

@@ -184,3 +184,7 @@
 .cmrow.sk{align-items:flex-start}
 .sk-bub{flex:1;max-width:75%;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.04);margin-left:8px}
 @keyframes skshine{from{background-position:200% 0}to{background-position:-200% 0}}
+
+/* v15.17: press and hold a comment for Copy / Delete */
+.cmbub{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s,filter .15s}
+.cmbub.hold{transform:scale(.97);filter:brightness(1.25)}
