@@ -66,7 +66,8 @@ function sbPublic(p) { return sbUrl() + "/storage/v1/object/public/" + BUCKET + 
 function cldOn() { return !!(L.env("CLD_CLOUD") && L.env("CLD_KEY") && L.env("CLD_SECRET")); }
 function cldPublic(pid, raw) { return "https://res.cloudinary.com/" + encodeURIComponent(L.env("CLD_CLOUD")) + "/image/upload/" + (raw ? "" : "q_auto/") + pid + ".jpg"; }
 function b2On() { return !!(L.env("B2_KEY_ID") && L.env("B2_APP_KEY") && L.env("B2_BUCKET")); }
-function b2Public(name) { return (b2.dl || L.env("B2_DOWNLOAD_URL") || "https://f000.backblazeb2.com").replace(/\/+$/, "") + "/file/" + encodeURIComponent(L.env("B2_BUCKET")) + "/" + name.split("/").map(encodeURIComponent).join("/"); }
+// the bucket can be Private (Public needs a card at Backblaze): links carry a download token valid 7 days, renewed daily
+function b2Public(name) { return (b2.dl || "https://f000.backblazeb2.com").replace(/\/+$/, "") + "/file/" + encodeURIComponent(L.env("B2_BUCKET")) + "/" + name.split("/").map(encodeURIComponent).join("/") + (b2.dtok ? "?Authorization=" + encodeURIComponent(b2.dtok) : ""); }
 function refUrl(p, raw) {
   p = String(p || "");
   if (p.indexOf("c:") === 0) return cldPublic(p.slice(2), raw);
@@ -118,7 +119,7 @@ async function cldRemove(pid) {
 }
 
 // ---------- Backblaze B2 (native API, upload straight from the phone) ----------
-const b2 = { at: 0, api: "", dl: "", tok: "", acct: "", bucket: "", cors: false };
+const b2 = { at: 0, api: "", dl: "", tok: "", acct: "", bucket: "", cors: false, dtok: "", dat: 0 };
 async function b2Call(name, body) {
   const r = await fetch(b2.api + "/b2api/v2/" + name, { method: "POST", headers: { Authorization: b2.tok, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
@@ -135,7 +136,14 @@ async function b2Login(force) {
   Object.assign(b2, { at: Date.now(), api: d.apiUrl, dl: d.downloadUrl, tok: d.authorizationToken, acct: d.accountId });
   return d;
 }
-async function b2Dl() { if (b2On() && !b2.dl) { try { await b2Login(false); } catch (e) { console.error("b2 login", e && e.message); } } }
+async function b2Dl() {
+  if (!b2On() || (b2.dl && b2.dtok && Date.now() - b2.dat < 24 * 3600 * 1000)) return;
+  try {
+    await b2Auth(false);
+    const d = await b2Call("b2_get_download_authorization", { bucketId: b2.bucket, fileNamePrefix: "", validDurationInSeconds: 7 * 86400 });
+    b2.dtok = d.authorizationToken; b2.dat = Date.now();
+  } catch (e) { console.error("b2 download token", e && e.message); }
+}
 async function b2Auth(force) {
   const d = await b2Login(force);
   const want = L.env("B2_BUCKET");
@@ -144,7 +152,6 @@ async function b2Auth(force) {
     const lb = await b2Call("b2_list_buckets", { accountId: b2.acct, bucketName: want });
     const bk = (lb.buckets || [])[0];
     if (!bk) throw new Error("B2 bucket \"" + want + "\" was not found.");
-    if (bk.bucketType !== "allPublic") throw new Error("B2 bucket \"" + want + "\" must be Public.");
     b2.bucket = bk.bucketId;
     // the phone uploads straight to B2, so the bucket needs a CORS rule for b2_upload_file (added once, automatically)
     const rules = (bk.corsRules || []).filter((x) => x.corsRuleName !== "groupcity");
