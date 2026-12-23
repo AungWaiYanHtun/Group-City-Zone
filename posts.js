@@ -93,11 +93,18 @@
       '<button class="cmsend" id="cm-send" type="button" aria-label="Send">' + svg(IC.send) + '</button></div>';
     document.body.appendChild(cS);
 
+    // v15.30: someone's profile (tap a post's name / photo)
+    var uS = el("section", "screen pscr hide"); uS.id = "v-upf"; uS.setAttribute("aria-label", "Profile");
+    uS.innerHTML = '<div class="pshead"><button class="back" id="upf-back" type="button" aria-label="Back">' + svg(IC.back) + '</button><div class="pstitle" id="upf-title">Profile</div></div>' +
+      '<div class="psbody" id="upf-body"></div>';
+    document.body.appendChild(uS);
+
     var vS = el("section", "screen pview hide"); vS.id = "v-pimg"; vS.setAttribute("aria-label", "Photo");
     vS.innerHTML = '<button class="sbtn pvx" id="pi-close" type="button" aria-label="Close">' + svg(IC.x) + '</button><img id="pi-img" alt="">';
     document.body.appendChild(vS);
 
     $("np-back").onclick = function () { X.goBack(); };
+    $("upf-back").onclick = function () { X.goBack(); };
     $("np-go").onclick = submitPost;
     $("np-photo").onclick = function () { if (!npBusy()) $("np-fphoto").click(); };
     $("np-video").onclick = function () { if (!npBusy()) $("np-fvideo").click(); };
@@ -243,6 +250,10 @@
     h.appendChild(X.uAvatar({ u: p.u, pv: p.pv, photo: p.photo, name: p.name }, "av pfav"));
     var w = el("div", "pwho"); w.appendChild(el("div", "pnm", p.name)); w.appendChild(el("div", "ptime", X.listTime(p.at)));
     h.appendChild(w);
+    if (p.u && !(UP.u === p.u && X.top() === "v-upf")) {   // v15.30: tap the photo / name → their profile
+      h.firstChild.classList.add("ptap"); w.classList.add("ptap");
+      h.firstChild.onclick = w.onclick = function () { openUser(p); };
+    }
     var m = el("button", "pmenu"); m.type = "button"; m.setAttribute("aria-label", "More"); m.innerHTML = svg(IC.more);
     m.onclick = function () { postMenu(p); };   // Copy link · Share · Delete (own post / admin)
     h.appendChild(m);
@@ -365,7 +376,7 @@
     });
     return g;
   }
-  function pauseAll(except) { Array.prototype.forEach.call(document.querySelectorAll("#feed video"), function (v) { if (v !== except) { try { v.pause(); } catch (e) {} } }); }
+  function pauseAll(except) { Array.prototype.forEach.call(document.querySelectorAll(".pcard video"), function (v) { if (v !== except) { try { v.pause(); } catch (e) {} } }); }
   function findPost(id) { for (var i = 0; i < S.list.length; i++) if (S.list[i].id === id) return S.list[i]; return null; }
   function cardOf(id) { return document.querySelector('#feed .pcard[data-id="' + id + '"]'); }
   function refreshCard(p) {
@@ -471,6 +482,53 @@
     }).catch(function () { btn.disabled = false; toast("Couldn't connect.", true); });
   }
   // v15.22: Profile → My posts (only my own posts, newest first)
+  // v15.30: another person's profile — photo, name, bio and their posts
+  var UP = { u: "", list: [], more: false, busy: false, at: 0, err: "", who: null, bio: "" };
+  function openUser(p) {
+    UP = { u: p.u, list: [], more: false, busy: false, at: 0, err: "", who: { u: p.u, pv: p.pv, photo: p.photo, name: p.name, mine: !!p.mine }, bio: "" };
+    $("upf-title").textContent = p.name || "Profile";
+    pauseAll(); X.openScreen("v-upf"); $("upf-body").scrollTop = 0;
+    renderUser(); loadUser(true);
+    api("/api/profile?u=" + encodeURIComponent(p.u)).then(function (d) {
+      if (!d || !d.ok || UP.u !== p.u) return;
+      var pr = d.profile; if (!pr) return;
+      if (pr.name) { UP.who.name = pr.name; $("upf-title").textContent = pr.name; }
+      if (pr.photo) UP.who.photo = pr.photo;
+      UP.bio = pr.bio || ""; renderUser();
+    }).catch(function () {});
+  }
+  function loadUser(fresh) {
+    if (UP.busy || !UP.u) return;
+    var u = UP.u; UP.busy = true; UP.err = "";
+    var last = !fresh && UP.list.length ? UP.list[UP.list.length - 1].id : 0;
+    api("/api/posts?u=" + encodeURIComponent(u) + (last ? "&before=" + last : "")).then(function (d) {
+      if (UP.u !== u) return;
+      UP.busy = false;
+      if (err401(d)) return;
+      if (!d.ok) { UP.err = d.message || "Couldn't load posts."; renderUser(); return; }
+      var ps = Array.isArray(d.posts) ? d.posts : [];
+      UP.list = fresh ? ps : UP.list.concat(ps); UP.more = !!d.more; UP.at = Date.now(); renderUser();
+    }).catch(function () { if (UP.u !== u) return; UP.busy = false; UP.err = "Couldn't connect. Check your connection."; renderUser(); });
+  }
+  function renderUser() {
+    var b = $("upf-body"); if (!b || !UP.who) return;
+    b.textContent = "";
+    var top = el("div", "upftop");
+    top.appendChild(X.uAvatar(UP.who, "av upfav"));
+    top.appendChild(el("div", "upfnm", UP.who.name || "User"));
+    if (UP.bio) top.appendChild(el("div", "upfbio", UP.bio));
+    b.appendChild(top);
+    b.appendChild(el("div", "upfsec", "Posts"));
+    var l = el("div", "plist upflist");
+    UP.list.forEach(function (p) { l.appendChild(card(p, true)); });
+    b.appendChild(l);
+    if (!UP.list.length) {
+      if (!UP.at && !UP.err) b.appendChild(skel(1));
+      else { var e = el("div", "empty"); e.appendChild(el("b", null, UP.err || "No posts yet")); b.appendChild(e); }
+    } else if (UP.busy) { var sp = el("div", "pmore"); sp.appendChild(el("span", "spin")); b.appendChild(sp); }
+    else if (UP.more) { var mo = el("div", "pmore"), m = el("button", "pill", "Load more"); m.type = "button"; m.onclick = function () { loadUser(false); }; mo.appendChild(m); b.appendChild(mo); }
+  }
+
   var MY = { box: null, list: [], more: true, busy: false, at: 0, err: "" };
   function loadMine(fresh) {
     if (MY.busy || !X.chatReady()) return;
@@ -1054,6 +1112,7 @@
     onClose: function (id) {
       if (id === "v-npost" && np) { np.media.forEach(function (m) { try { URL.revokeObjectURL(m.url); } catch (e) {} }); np = null; }
       if (id === "v-cmt") cm = null;
+      if (id === "v-upf") { UP.u = ""; Array.prototype.forEach.call(document.querySelectorAll("#upf-body video"), function (v) { try { v.pause(); } catch (e) {} }); }
       if (id === "v-pimg") { var i = document.getElementById("pi-img"); if (i) i.removeAttribute("src"); }
     }
   };
