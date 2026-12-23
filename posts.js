@@ -350,10 +350,21 @@
       vid.addEventListener("loadedmetadata", function () { var t0 = vidPos[pid]; if (t0 && t0 < (vid.duration || 0) - 1 && vid.currentTime < 0.5) { try { vid.currentTime = t0; } catch (e) {} } });
       vid.addEventListener("ended", function () { delete vidPos[pid]; });
       vid.addEventListener("error", function () {
-        if (tries++ >= 3 || !vidPos[pid]) return;
+        if (tries++ >= 3) { box.classList.add("verr"); return; }
         var go = was;
+        if (tries === 1) {   // v15.33: an old saved link (phone cache) may have expired: ask for a fresh one first
+          api("/api/posts?id=" + pid).then(function (d) {
+            var nv = d && d.ok && d.post && (d.post.media || []).filter(function (m) { return m.t === "video"; })[0];
+            if (nv && nv.url && nv.url !== vid.src) { vid.src = nv.url; v.url = nv.url; try { vid.load(); if (go) vid.play().catch(function () {}); } catch (e) {} }
+            else setTimeout(function () { try { vid.load(); if (go) vid.play().catch(function () {}); } catch (e) {} }, 1500);
+          }).catch(function () { setTimeout(function () { try { vid.load(); } catch (e) {} }, 1500); });
+          return;
+        }
         setTimeout(function () { try { vid.load(); if (go) vid.play().catch(function () {}); } catch (e) {} }, 1500 * tries);
       });
+      var rt = el("button", "pvretry", "Couldn't play · Tap to retry"); rt.type = "button";
+      rt.onclick = function () { box.classList.remove("verr"); tries = 0; try { vid.load(); vid.play().catch(function () {}); } catch (e) {} };
+      box.appendChild(rt);
       box.appendChild(vid);
       if (v.d) box.appendChild(el("span", "pdur", dur(v.d)));
       // v15.7: centred on a full-width backdrop (blurred poster) so tall videos don't sit on the left
@@ -368,23 +379,27 @@
     if (imgs.length === 1) {
       var w1 = el("div", "pvbg"), b1 = el("div", "pvbgi"); b1.style.backgroundImage = "url(\"" + String(imgs[0].url).replace(/["\\]/g, "") + "\")"; w1.appendChild(b1);
       var i1 = document.createElement("img"); i1.alt = ""; i1.loading = "lazy"; i1.decoding = "async"; i1.src = imgs[0].url;
-      i1.onclick = function () { $("pi-img").src = imgs[0].url; X.openScreen("v-pimg"); };
+      i1.onclick = function () { $("pi-img").src = imgs[0].url; openS("v-pimg"); };
       g.textContent = ""; g.appendChild(i1); w1.appendChild(g); return w1;
     }
     imgs.forEach(function (m) {
       var i = document.createElement("img"); i.alt = ""; i.loading = "lazy"; i.decoding = "async"; i.src = m.url;
-      i.onclick = function () { $("pi-img").src = m.url; X.openScreen("v-pimg"); };
+      i.onclick = function () { $("pi-img").src = m.url; openS("v-pimg"); };
       g.appendChild(i);
     });
     return g;
   }
+  // v15.33: a screen opened from another screen (e.g. Comments from a profile) must sit on top of it
+  function openS(id) { var e = $(id); if (e && e.parentNode === document.body && document.body.lastElementChild !== e) document.body.appendChild(e); X.openScreen(id); }
   function pauseAll(except) { Array.prototype.forEach.call(document.querySelectorAll(".pcard video"), function (v) { if (v !== except) { try { v.pause(); } catch (e) {} } }); }
   function findPost(id) { for (var i = 0; i < S.list.length; i++) if (S.list[i].id === id) return S.list[i]; return null; }
   function cardOf(id) { return document.querySelector('#feed .pcard[data-id="' + id + '"]'); }
-  function refreshCard(p) {
-    var o = cardOf(p.id); if (!o) return;
-    var m = o.querySelector(".pmwrap"); keepMedia = {}; if (m) keepMedia[String(p.id)] = m;
-    o.parentNode.replaceChild(card(p), o); keepMedia = {};
+  function refreshCard(p) {   // v15.33: every copy of the post (feed, a profile, My Posts)
+    Array.prototype.forEach.call(document.querySelectorAll('.pcard[data-id="' + p.id + '"]'), function (o) {
+      if (o.classList.contains("sk")) return;
+      var m = o.querySelector(".pmwrap"); keepMedia = {}; if (m) keepMedia[String(p.id)] = m;
+      o.parentNode.replaceChild(card(p), o); keepMedia = {};
+    });
   }
 
   function like(p, b) {
@@ -517,7 +532,7 @@
     UP.list.sort(function (a, b) { return b.id - a.id; });
     if (UP.list.length) UP.at = 1;
     $("upf-title").textContent = p.name || "Profile";
-    pauseAll(); X.openScreen("v-upf"); $("upf-body").scrollTop = 0;
+    pauseAll(); openS("v-upf"); $("upf-body").scrollTop = 0;
     renderUser();
     var c = prefetchUser(u);
     function save() { if (UP.u === u) upfSave(u, { name: UP.who.name, bio: UP.bio, pl: UP.pl, x: UP.x, posts: UP.list }); }
@@ -681,7 +696,7 @@
     var w = $("np-who"); w.textContent = ""; w.appendChild(meAvatar("av pfav"));
     var m = X.getMyProf(), c = X.getChat(), u = (c && c.user) || {};
     w.appendChild(el("b", null, m && m.first_name ? (m.first_name + " " + (m.last_name || "")).trim() : ((u.first_name || "") + " " + (u.last_name || "")).trim() || "Me"));
-    renderNpMedia(); X.openScreen("v-npost");
+    renderNpMedia(); openS("v-npost");
     if (pick === "photo") $("np-fphoto").click();
     else if (pick === "video") $("np-fvideo").click();
     else setTimeout(function () { try { $("np-text").focus(); } catch (e) {} }, 80);
@@ -991,7 +1006,7 @@
     if (had) { cm.list = had.slice(); renderComments(); }                       // shown at once, refreshed below
     else if (p.comments) l.appendChild(cmSkel(Math.min(4, p.comments)));
     else renderComments();
-    X.openScreen("v-cmt");
+    openS("v-cmt");
     fetchComments(p.id).then(function (d) {
       if (!cm || cm.post !== p || err401(d)) return;
       if (!d.ok) { if (!had) { l.textContent = ""; l.appendChild(el("div", "cempty", d.message || "Couldn't load comments.")); } return; }
