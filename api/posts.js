@@ -12,7 +12,8 @@
 // POST /api/posts {action:"upload", kind:"image"|"video"|"poster", type, size[, duration][, nocld]}
 //        → {via:"cld", url, fields} | {via:"b2", url, token, name} | {via:"sb", url, path}
 // POST /api/posts {action:"post", text, media:[{t, p, poster?, w?, h?, d?}]}     up to 4 photos OR 1 video (≤ 180 s; admins: no limit, ≤ 500 MB)
-// POST /api/posts {action:"delete"|"like"|"comment"(reply?)|"uncomment"|"clike"|"gift", ...}
+// POST /api/posts {action:"delete"|"like"|"comment"(reply?)|"uncomment"|"clike"|"gift"|"gconvert", ...}
+// To add more gifts later: add a line to GIFTS below ([id, emoji, name, price in City Coins]). Nothing else to change.
 //
 // Env (Vercel): the usual chat ones + GIFT_KEY (same as the worker) [+ WORKER_URL]
 //   Cloudinary: CLD_CLOUD, CLD_KEY, CLD_SECRET          Backblaze B2: B2_KEY_ID, B2_APP_KEY, B2_BUCKET
@@ -251,14 +252,13 @@ module.exports = async (req, res) => {
     if (req.method === "GET") {
       const q = L.query(req);
       const view = String(q.view || "");
-      if (view === "mygifts") {   // v15.24: Profile → My Gifts (gifts I received)
+      if (view === "mygifts") {   // v15.25: Profile → My Gifts — every kept gift is its own tile; the sender shows when it is opened
         const bf = /^\d{1,18}$/.test(String(q.before || "")) ? q.before : undefined;
         const d = await db("mygifts", { me: me, before: bf });
         const rows = d.rows || [];
         const users = await L.usersById(rows.map((r) => r.from_id));
-        const gi = (id) => GIFTS.find((x) => x.id === id) || { emoji: "🎁", name: String(id) };
-        const sum = GIFTS.map((g) => { const s = (d.sum || []).find((x) => x.gift === g.id); return { id: g.id, emoji: g.emoji, name: g.name, n: s ? Number(s.n) || 0 : 0, coins: s ? Number(s.coins) || 0 : 0 }; });
-        return L.json(res, 200, { ok: true, sum: sum, more: rows.length >= 50, gifts: rows.map((r) => { const u = users[String(r.from_id)], g = gi(r.gift); return { id: Number(r.id), post: Number(r.post_id), u: L.userHash(String(r.from_id)), name: L.displayName(u), photo: (u && u.photo_url) || "", pv: u && u.pv, emoji: g.emoji, gift: g.name, coins: Number(r.coins) || 0, at: r.created_at }; }) });
+        const gi = (id) => GIFTS.find((x) => x.id === id) || { emoji: "🎁", name: "Gift" };
+        return L.json(res, 200, { ok: true, count: Number(d.count) || 0, value: Number(d.value) || 0, more: rows.length >= 50, gifts: rows.map((r) => { const u = users[String(r.from_id)], g = gi(r.gift); return { id: Number(r.id), post: Number(r.post_id), u: L.userHash(String(r.from_id)), name: L.displayName(u), photo: (u && u.photo_url) || "", pv: u && u.pv, gid: r.gift, emoji: g.emoji, gift: g.name, coins: Number(r.coins) || 0, value: Number(r.value) || 0, conv: Number(r.conv) || 0, at: r.created_at }; }) });
       }
       if (view === "gifts") {
         const out = { ok: true, gifts: GIFTS };
@@ -363,6 +363,14 @@ module.exports = async (req, res) => {
       return L.json(res, 200, { ok: true, views: d.views || {} });
     }
 
+    if (action === "gconvert") {   // v15.25: convert one kept gift to City Coins
+      const gid = String(b.gid || "");
+      if (!/^\d{1,18}$/.test(gid)) return L.fail(res, 400, "Bad gift.");
+      const r = await db("gconvert", { me: me, gid: gid });
+      if (!r.ok) return L.fail(res, r._status || 500, r.message || "Couldn't convert. Please try again.");
+      return L.json(res, 200, { ok: true, coins: Number(r.coins) || 0, already: !!r.already, balance: r.balance });
+    }
+
     const id = String(b.id || "");
     if (!/^\d{1,18}$/.test(id)) return L.fail(res, 400, "Bad post.");
 
@@ -421,7 +429,7 @@ module.exports = async (req, res) => {
       if (!r.ok) return L.json(res, r._status || 502, { ok: false, message: r.message || "Gift failed. Please try again.", error: r.error, balance: r.balance, need: r.error === "balance" ? Math.max(1, g.coins - (Number(r.balance) || 0)) : undefined });
       if (r.added !== false) {
         const users = await L.usersById([me]);
-        await notify(p.user_id, g.emoji + " " + L.displayName(users[String(me)]) + " sent you a " + g.name + " (+" + (r.received != null ? r.received : g.coins) + " City Coins) on your Group City post!");
+        await notify(p.user_id, g.emoji + " " + L.displayName(users[String(me)]) + " sent you a " + g.name + " on your Group City post! Keep it in Profile → My Gifts, or convert it to " + (r.received != null ? r.received : g.coins) + " City Coins.");
       }
       return L.json(res, 200, { ok: true, id: Number(id), gift: g, balance: r.balance, gifts: Number(r.gifts) || 0, coins: Number(r.coins) || 0 });
     }
