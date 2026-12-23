@@ -268,7 +268,7 @@
     cb.addEventListener("pointerdown", function () { if (X.chatReady()) fetchComments(p.id).catch(function () {}); }, { passive: true });
     var gb = actBtn(IC.gift, p.gifts, "Gift"); gb.classList.add("gift"); gb.onclick = function () { openGift(p); };
     a.appendChild(lk); a.appendChild(cb); a.appendChild(gb);
-    if (p.coins) { var co = el("span", "pcoins", "🪙 " + X.fmt(p.coins)); co.title = "City Coins received"; gb.appendChild(co); }   // inside Gift, so the 3 buttons stay left / centre / right
+    // v15.29: City Coins total no longer shown next to Gift (owner asked)
     c.appendChild(a);
     return c;
   }
