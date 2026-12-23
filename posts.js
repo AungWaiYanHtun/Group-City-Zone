@@ -350,21 +350,10 @@
       vid.addEventListener("loadedmetadata", function () { var t0 = vidPos[pid]; if (t0 && t0 < (vid.duration || 0) - 1 && vid.currentTime < 0.5) { try { vid.currentTime = t0; } catch (e) {} } });
       vid.addEventListener("ended", function () { delete vidPos[pid]; });
       vid.addEventListener("error", function () {
-        if (tries++ >= 3) { box.classList.add("verr"); return; }
+        if (tries++ >= 3 || !vidPos[pid]) return;
         var go = was;
-        if (tries === 1) {   // v15.33: an old saved link (phone cache) may have expired: ask for a fresh one first
-          api("/api/posts?id=" + pid).then(function (d) {
-            var nv = d && d.ok && d.post && (d.post.media || []).filter(function (m) { return m.t === "video"; })[0];
-            if (nv && nv.url && nv.url !== vid.src) { vid.src = nv.url; v.url = nv.url; try { vid.load(); if (go) vid.play().catch(function () {}); } catch (e) {} }
-            else setTimeout(function () { try { vid.load(); if (go) vid.play().catch(function () {}); } catch (e) {} }, 1500);
-          }).catch(function () { setTimeout(function () { try { vid.load(); } catch (e) {} }, 1500); });
-          return;
-        }
         setTimeout(function () { try { vid.load(); if (go) vid.play().catch(function () {}); } catch (e) {} }, 1500 * tries);
       });
-      var rt = el("button", "pvretry", "Couldn't play · Tap to retry"); rt.type = "button";
-      rt.onclick = function () { box.classList.remove("verr"); tries = 0; try { vid.load(); vid.play().catch(function () {}); } catch (e) {} };
-      box.appendChild(rt);
       box.appendChild(vid);
       if (v.d) box.appendChild(el("span", "pdur", dur(v.d)));
       // v15.7: centred on a full-width backdrop (blurred poster) so tall videos don't sit on the left

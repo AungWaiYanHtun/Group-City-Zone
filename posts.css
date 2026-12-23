@@ -220,6 +220,3 @@ button.upfrow{cursor:pointer}
 .sk i,.sk-l,.sk-av,.sk-media,.upfsk .sk-l{background:linear-gradient(90deg,color-mix(in srgb,var(--text) 7%,transparent) 25%,color-mix(in srgb,var(--text) 14%,transparent) 50%,color-mix(in srgb,var(--text) 7%,transparent) 75%);background-size:200% 100%;animation:skshine 1.2s linear infinite;border-radius:8px}
 .upfsk .upfrow{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
 .upfsk .sk-l{display:block}
-/* v15.33: video that still can't play after retries */
-.pvretry{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;border:0;border-radius:18px;padding:9px 16px;background:rgba(0,0,0,.7);color:#fff;font:inherit;font-size:13.5px;cursor:pointer}
-.pvid.verr .pvretry{display:block}
