@@ -260,6 +260,16 @@ module.exports = async (req, res) => {
         const gi = (id) => GIFTS.find((x) => x.id === id) || { emoji: "🎁", name: "Gift" };
         return L.json(res, 200, { ok: true, count: Number(d.count) || 0, value: Number(d.value) || 0, more: rows.length >= 50, gifts: rows.map((r) => { const u = users[String(r.from_id)], g = gi(r.gift); return { id: Number(r.id), post: Number(r.post_id), u: L.userHash(String(r.from_id)), name: L.displayName(u), photo: (u && u.photo_url) || "", pv: u && u.pv, gid: r.gift, emoji: g.emoji, gift: g.name, coins: Number(r.coins) || 0, value: Number(r.value) || 0, conv: Number(r.conv) || 0, at: r.created_at }; }) });
       }
+      if (view === "user") {   // v15.31: someone's profile extras — @username, active promoted groups, kept gifts
+        const uid = await uidFromHash(String(q.u || ""));
+        if (!uid) return L.json(res, 200, { ok: true, username: "", groups: [], gifts: [], gcount: 0 });
+        const [gd, md, ur] = await Promise.all([db("ugroups", { uid: uid }).catch(() => ({})), db("mygifts", { me: uid }).catch(() => ({})), L.sb("gc_users?select=username&id=eq." + uid + "&limit=1").catch(() => [])]);
+        const rows = md.rows || [];
+        const users = await L.usersById(rows.map((r) => r.from_id));
+        const gi = (id) => GIFTS.find((x) => x.id === id) || { emoji: "🎁", name: "Gift" };
+        return L.json(res, 200, { ok: true, username: (ur && ur[0] && ur[0].username) || "", groups: gd.groups || [], gcount: Number(md.count) || 0,
+          gifts: rows.map((r) => { const u = users[String(r.from_id)], g = gi(r.gift); return { id: Number(r.id), u: L.userHash(String(r.from_id)), name: L.displayName(u), photo: (u && u.photo_url) || "", pv: u && u.pv, gid: r.gift, emoji: g.emoji, gift: g.name, at: r.created_at }; }) });
+      }
       if (view === "gifts") {
         const out = { ok: true, gifts: GIFTS };
         if (/^\d{1,18}$/.test(String(q.id || ""))) {
