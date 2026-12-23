@@ -3590,7 +3590,8 @@
     $: $, el: el, chatApi: chatApi, getChat: getChat, chatReady: chatReady, chatExpired: chatExpired, openScreen: openScreen, closeScreen: closeScreen,
     goBack: goBack, top: function () { return screens[screens.length - 1] || ""; }, current: function () { return current; }, uAvatar: uAvatar, myU: myU,
     getMyProf: getMyProf, listTime: listTime, setBal: setBal, loadBalance: loadBalance, openStars: openStars, dialog: gcDialog, isAdmin: isAdminNow,
-    haptic: haptic, open: open, fmt: fmt, cfg: CFG, inTg: inTg, tg: tg, appLink: appLink
+    haptic: haptic, open: open, fmt: fmt, cfg: CFG, inTg: inTg, tg: tg, appLink: appLink,
+    groupCard: function (g) { var c = card({ title: String(g.title || ""), url: String(g.url) }, !!g.top); var m = c.querySelector(".meta"); if (m && g.until) m.textContent = (g.top ? "⭐ TOP" : "👥 Normal") + " · until " + new Date(Number(g.until)).toISOString().slice(0, 10); return c; }
   };
   if (window.GCFeed && GCFeed.init) GCFeed.init();
   // v15.22: Profile tabs — My promoted groups / My posts

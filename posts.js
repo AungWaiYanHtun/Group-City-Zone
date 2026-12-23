@@ -483,9 +483,9 @@
   }
   // v15.22: Profile → My posts (only my own posts, newest first)
   // v15.30: another person's profile — photo, name, bio and their posts
-  var UP = { u: "", list: [], more: false, busy: false, at: 0, err: "", who: null, bio: "" };
+  var UP = { u: "", list: [], more: false, busy: false, at: 0, err: "", who: null, bio: "", tab: "posts", x: null };
   function openUser(p) {
-    UP = { u: p.u, list: [], more: false, busy: false, at: 0, err: "", who: { u: p.u, pv: p.pv, photo: p.photo, name: p.name, mine: !!p.mine }, bio: "" };
+    UP = { u: p.u, list: [], more: false, busy: false, at: 0, err: "", who: { u: p.u, pv: p.pv, photo: p.photo, name: p.name, mine: !!p.mine }, bio: "", tab: "posts", x: null };
     $("upf-title").textContent = p.name || "Profile";
     pauseAll(); X.openScreen("v-upf"); $("upf-body").scrollTop = 0;
     renderUser(); loadUser(true);
@@ -495,6 +495,10 @@
       if (pr.name) { UP.who.name = pr.name; $("upf-title").textContent = pr.name; }
       if (pr.photo) UP.who.photo = pr.photo;
       UP.bio = pr.bio || ""; renderUser();
+    }).catch(function () {});
+    api("/api/posts?view=user&u=" + encodeURIComponent(p.u)).then(function (d) {   // v15.31: @username, groups, gifts
+      if (!d || !d.ok || UP.u !== p.u) return;
+      UP.x = d; renderUser();
     }).catch(function () {});
   }
   function loadUser(fresh) {
@@ -512,13 +516,35 @@
   }
   function renderUser() {
     var b = $("upf-body"); if (!b || !UP.who) return;
+    var keep = b.scrollTop;
     b.textContent = "";
     var top = el("div", "upftop");
     top.appendChild(X.uAvatar(UP.who, "av upfav"));
     top.appendChild(el("div", "upfnm", UP.who.name || "User"));
-    if (UP.bio) top.appendChild(el("div", "upfbio", UP.bio));
     b.appendChild(top);
-    b.appendChild(el("div", "upfsec", "Posts"));
+    var x = UP.x || {};
+    if (UP.bio || x.username) {   // like the own Profile: Bio / Username rows
+      var inf = el("div", "upfinfo");
+      if (UP.bio) { var r1 = el("div", "upfrow"); r1.appendChild(el("b", null, UP.bio)); r1.appendChild(el("span", null, "Bio")); inf.appendChild(r1); }
+      if (x.username) {
+        var r2 = el("button", "upfrow"); r2.type = "button"; r2.appendChild(el("b", null, "@" + x.username)); r2.appendChild(el("span", null, "Username"));
+        r2.onclick = function () { X.open("https://t.me/" + x.username); }; inf.appendChild(r2);
+      }
+      b.appendChild(inf);
+    }
+    var tabs = el("div", "pftabs upftabs");
+    [["groups", "Groups"], ["posts", "Posts"], ["gifts", "Gifts"]].forEach(function (t) {
+      var bt = el("button", UP.tab === t[0] ? "on" : "", t[1]); bt.type = "button";
+      bt.onclick = function () { UP.tab = t[0]; renderUser(); };
+      tabs.appendChild(bt);
+    });
+    b.appendChild(tabs);
+    if (UP.tab === "groups") userGroups(b, x);
+    else if (UP.tab === "gifts") userGifts(b, x);
+    else userPosts(b);
+    b.scrollTop = keep;
+  }
+  function userPosts(b) {
     var l = el("div", "plist upflist");
     UP.list.forEach(function (p) { l.appendChild(card(p, true)); });
     b.appendChild(l);
@@ -527,6 +553,39 @@
       else { var e = el("div", "empty"); e.appendChild(el("b", null, UP.err || "No posts yet")); b.appendChild(e); }
     } else if (UP.busy) { var sp = el("div", "pmore"); sp.appendChild(el("span", "spin")); b.appendChild(sp); }
     else if (UP.more) { var mo = el("div", "pmore"), m = el("button", "pill", "Load more"); m.type = "button"; m.onclick = function () { loadUser(false); }; mo.appendChild(m); b.appendChild(mo); }
+  }
+  function userGroups(b, x) {
+    if (!UP.x) { b.appendChild(cmSkel(2)); return; }
+    var gs = x.groups || [];
+    if (!gs.length || !X.groupCard) { var e = el("div", "empty"); e.appendChild(el("b", null, "No promoted groups")); b.appendChild(e); return; }
+    var box = el("div", "upfgroups");
+    gs.forEach(function (g) { box.appendChild(X.groupCard(g)); });
+    b.appendChild(box);
+  }
+  function userGifts(b, x) {
+    if (!UP.x) { b.appendChild(cmSkel(2)); return; }
+    var gs = x.gifts || [];
+    var w = el("div", "upfgifts");
+    var head = el("div", "mgtot"); head.appendChild(el("b", null, X.fmt(x.gcount || gs.length) + ((x.gcount || gs.length) === 1 ? " gift" : " gifts"))); w.appendChild(head);
+    if (!gs.length) { var e = el("div", "empty"); e.appendChild(el("b", null, "No gifts yet")); w.appendChild(e); b.appendChild(w); return; }
+    var grid = el("div", "mggrid");
+    gs.forEach(function (g, i) {
+      var c = el("button", "mgcell"); c.type = "button";
+      c.appendChild(el("div", "mgemo", g.emoji)); c.appendChild(el("div", "mgnm", g.gift));
+      if (window.GiftFX) GiftFX.tint(c, g.gid);
+      c.onclick = function () {
+        if (!window.GiftFX) return;
+        GiftFX.open(gs.slice(), i, { render: function (gg, box, close) {   // view only: who sent it
+          var from = el("div", "mgfrom");
+          from.appendChild(X.uAvatar({ u: gg.u, pv: gg.pv, photo: gg.photo, name: gg.name }, "av mgav"));
+          from.appendChild(el("span", null, "From ")); from.appendChild(el("b", null, gg.name)); from.appendChild(el("span", null, " · " + X.listTime(gg.at)));
+          box.appendChild(from);
+          var bt = el("div", "mgbtns"), ok = el("button", "mgkeep", "Close"); ok.type = "button"; ok.onclick = close; bt.appendChild(ok); box.appendChild(bt);
+        } });
+      };
+      grid.appendChild(c);
+    });
+    w.appendChild(grid); b.appendChild(w);
   }
 
   var MY = { box: null, list: [], more: true, busy: false, at: 0, err: "" };

@@ -205,3 +205,14 @@
 .upfnm{font-size:20px;font-weight:700;margin-top:10px;text-align:center}
 .upfbio{font-size:14px;color:var(--hint);margin-top:4px;text-align:center;max-width:320px;white-space:pre-wrap}
 .upfsec{font-size:13px;font-weight:600;color:var(--hint);padding:12px 14px 6px;text-transform:uppercase;letter-spacing:.03em}
+/* v15.31: someone's profile — Bio / Username rows, Groups · Posts · Gifts tabs */
+.upfinfo{margin:10px 12px 0;background:var(--card);border-radius:16px;overflow:hidden}
+.upfrow{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;color:var(--text);padding:10px 16px;border-bottom:1px solid var(--sep)}
+.upfrow:last-child{border-bottom:0}
+button.upfrow{cursor:pointer}
+.upfrow b{display:block;font-size:15px;font-weight:500;white-space:pre-wrap;word-break:break-word}
+.upfrow span{display:block;font-size:12.5px;color:var(--hint);margin-top:1px}
+.upftabs{padding:12px 12px 8px}
+.upfgroups{margin:0 12px;background:var(--card);border-radius:16px;overflow:hidden}
+.upfgifts{padding:0 12px}
+.upftop{background:none}
