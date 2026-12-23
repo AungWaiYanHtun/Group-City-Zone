@@ -939,13 +939,15 @@ html[data-preset="gold"]{--bg:#0d0c0a;--card:#17150f;--sec:#080706;--text:#f5efe
 .mgnm{font-size:12.5px;color:var(--text);margin-top:4px}
 .mgn{font-size:12px;color:var(--hint);margin-top:2px}
 .mgbig{font-size:64px;line-height:1.1;text-align:center;padding-top:14px}
-.mgfrom{display:flex;align-items:center;gap:10px;margin:10px 16px 4px;padding:10px 12px;background:var(--card);border-radius:14px}
+.mgfrom{display:flex;align-items:center;justify-content:center;gap:4px;margin:4px 16px 2px;font-size:14px;color:var(--hint);flex-wrap:wrap}
+.mgfrom b{color:var(--text);font-weight:600}
+.mgfrom .mgav{width:20px;height:20px;font-size:10px;margin-right:4px}
 .mgfrom .pgw{flex:1;min-width:0;display:flex;flex-direction:column}
 .mgfrom .pgw span{font-size:12px;color:var(--hint)}
 .mgwhen{font-size:12px;color:var(--hint)}
-.mgbtns{display:flex;gap:8px;padding:10px 16px 4px}
+.mgbtns{display:flex;flex-direction:column;gap:8px;padding:16px 16px 4px}
 .mgbtns button{flex:1;border:0;border-radius:12px;padding:12px;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
-.mgkeep{background:var(--card);color:var(--text)}
+.mgkeep{background:var(--sbar,var(--card));color:var(--text)}
 .mgconv{background:var(--btn);color:var(--btnt)}
 .mgconv:disabled{opacity:.6}
 

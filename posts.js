@@ -420,6 +420,7 @@
       var c = el("button", "mgcell"); c.type = "button";
       c.appendChild(el("div", "mgemo", g.emoji)); c.appendChild(el("div", "mgnm", g.gift));
       c.appendChild(el("div", "mgn", g.conv === 0 ? X.fmt(g.value) + " 🪙" : "Kept"));
+      if (window.GiftFX) GiftFX.tint(c, g.gid);
       c.onclick = function () { openMyGift(g); };
       grid.appendChild(c);
     });
@@ -427,32 +428,34 @@
     if (MG.busy) { var sp = el("div", "pmore"); sp.appendChild(el("span", "spin")); b.appendChild(sp); }
     else if (MG.more) { var mo = el("div", "pmore"), m = el("button", "pill", "Load more"); m.type = "button"; m.onclick = function () { loadGifts(false); }; mo.appendChild(m); b.appendChild(mo); }
   }
-  function openMyGift(g) {
+  function openMyGift(g) {   // v15.27: swipe through my gifts with effects (giftfx.js); falls back to a plain sheet
+    var idx = MG.list.indexOf(g);
+    if (window.GiftFX) { GiftFX.open(MG.list.slice(), idx < 0 ? 0 : idx, { render: myGiftInfo }); return; }
     var bg = el("div", "sheetbg pgsheet"), sh = el("div", "sheet mgsheet");
     function close() { bg.remove(); }
-    sh.appendChild(el("div", "mgbig", g.emoji));
-    sh.appendChild(el("div", "pgtitle", g.gift));
+    sh.appendChild(el("div", "mgbig", g.emoji)); sh.appendChild(el("div", "pgtitle", g.gift));
+    myGiftInfo(g, sh, close, function () { close(); });
+    bg.appendChild(sh); document.body.appendChild(bg);
+    bg.onclick = function (e) { if (e.target === bg) close(); };
+  }
+  function myGiftInfo(g, sh, close, refresh) {   // v15.28: "From <name> · <time>", then Keep / Convert stacked
     var from = el("div", "mgfrom");
-    from.appendChild(X.uAvatar({ u: g.u, pv: g.pv, photo: g.photo, name: g.name }, "av cmav"));
-    var w = el("div", "pgw"); w.appendChild(el("span", null, "From")); w.appendChild(el("b", null, g.name)); from.appendChild(w);
-    from.appendChild(el("span", "mgwhen", X.listTime(g.at)));
+    from.appendChild(X.uAvatar({ u: g.u, pv: g.pv, photo: g.photo, name: g.name }, "av mgav"));
+    from.appendChild(el("span", null, "From ")); from.appendChild(el("b", null, g.name)); from.appendChild(el("span", null, " · " + X.listTime(g.at)));
     sh.appendChild(from);
     var btns = el("div", "mgbtns");
     if (g.conv === 0) {
-      sh.appendChild(el("div", "pghint", "Keep this gift in your collection, or convert it to " + X.fmt(g.value) + " City Coins. Converting can't be undone."));
       var keep = el("button", "mgkeep", "Keep"); keep.type = "button"; keep.onclick = close;
-      var cv = el("button", "mgconv", "Convert to " + X.fmt(g.value) + " 🪙"); cv.type = "button";
+      var cv = el("button", "mgconv", "Convert to " + X.fmt(g.value) + " City Coins"); cv.type = "button";
       cv.onclick = function () {
-        X.dialog({ icon: g.emoji, title: "Convert " + g.gift + "?", text: "You get " + X.fmt(g.value) + " City Coins and the gift leaves your collection.", ok: "Convert" }, function (yes) { if (yes) convertGift(g, cv, close); });
+        X.dialog({ icon: g.emoji, title: "Convert " + g.gift + "?", text: "You get " + X.fmt(g.value) + " City Coins and the gift leaves your collection. This can't be undone.", ok: "Convert" }, function (yes) { if (yes) convertGift(g, cv, function () { refresh(true); }); });
       };
       btns.appendChild(keep); btns.appendChild(cv);
     } else {
-      sh.appendChild(el("div", "pghint", "Its City Coins were already added to your balance when it was sent."));
+      sh.appendChild(el("div", "pghint", "Its City Coins were already added when it was sent."));
       var ok = el("button", "mgkeep", "Close"); ok.type = "button"; ok.onclick = close; btns.appendChild(ok);
     }
     sh.appendChild(btns);
-    bg.appendChild(sh); document.body.appendChild(bg);
-    bg.onclick = function (e) { if (e.target === bg) close(); };
   }
   function convertGift(g, btn, close) {
     btn.disabled = true;
