@@ -392,8 +392,9 @@
     Array.prototype.forEach.call(document.querySelectorAll('.pcard[data-id="' + id + '"]'), function (o) { o.remove(); });
     if (MY.box && !MY.list.length && MY.at) renderMine();
   }
-  // v15.24: Profile → My Gifts — gifts I received, kept in my collection (also after the post is deleted)
-  var MG = { box: null, sum: [], list: [], more: false, busy: false, at: 0, err: "" };
+  // v15.25: Profile → My Gifts — every kept gift is its own tile (like Telegram). Tap a gift to see who sent it,
+  // then keep it or convert it to City Coins. Converted gifts leave the collection.
+  var MG = { box: null, count: 0, value: 0, list: [], more: false, busy: false, at: 0, err: "" };
   function loadGifts(fresh) {
     if (MG.busy || !X.chatReady()) return;
     MG.busy = true; MG.err = ""; renderGifts();
@@ -402,7 +403,7 @@
       MG.busy = false;
       if (err401(d)) return;
       if (!d.ok) { MG.err = d.message || "Couldn't load your gifts."; renderGifts(); return; }
-      MG.sum = d.sum || []; var g = d.gifts || [];
+      MG.count = Number(d.count) || 0; MG.value = Number(d.value) || 0; var g = d.gifts || [];
       MG.list = fresh ? g : MG.list.concat(g); MG.more = !!d.more; MG.at = Date.now(); renderGifts();
     }).catch(function () { MG.busy = false; MG.err = "Couldn't connect. Check your connection."; renderGifts(); });
   }
@@ -410,28 +411,61 @@
     var b = MG.box; if (!b) return;
     b.textContent = "";
     if (!MG.at) { if (MG.err) { var e0 = el("div", "empty", MG.err); b.appendChild(e0); } else b.appendChild(cmSkel(3)); return; }
-    var total = 0, count = 0; MG.sum.forEach(function (s) { total += s.coins; count += s.n; });
-    var head = el("div", "mgtot"); head.appendChild(el("b", null, X.fmt(count) + " gifts")); head.appendChild(el("span", null, "🪙 " + X.fmt(total) + " City Coins"));
+    var head = el("div", "mgtot"); head.appendChild(el("b", null, X.fmt(MG.count) + (MG.count === 1 ? " gift" : " gifts")));
+    if (MG.value > 0) head.appendChild(el("span", null, "Can convert: " + X.fmt(MG.value) + " 🪙"));
     b.appendChild(head);
+    if (!MG.list.length) { var e = el("div", "empty"); e.appendChild(el("b", null, "No gifts yet")); e.appendChild(document.createTextNode("Gifts people send to your posts are kept here. Keep them, or convert them to City Coins.")); b.appendChild(e); return; }
     var grid = el("div", "mggrid");
-    MG.sum.forEach(function (s) {
-      var c = el("div", "mgcell" + (s.n ? "" : " none"));
-      c.appendChild(el("div", "mgemo", s.emoji)); c.appendChild(el("div", "mgnm", s.name)); c.appendChild(el("div", "mgn", "×" + X.fmt(s.n)));
+    MG.list.forEach(function (g) {
+      var c = el("button", "mgcell"); c.type = "button";
+      c.appendChild(el("div", "mgemo", g.emoji)); c.appendChild(el("div", "mgnm", g.gift));
+      c.appendChild(el("div", "mgn", g.conv === 0 ? X.fmt(g.value) + " 🪙" : "Kept"));
+      c.onclick = function () { openMyGift(g); };
       grid.appendChild(c);
     });
     b.appendChild(grid);
-    if (!MG.list.length) { var e = el("div", "empty"); e.appendChild(el("b", null, "No gifts yet")); e.appendChild(document.createTextNode("Gifts people send to your posts are kept here.")); b.appendChild(e); return; }
-    var l = el("div", "pgsent mglist");
-    MG.list.forEach(function (g) {
-      var r = el("div", "pgrow");
-      r.appendChild(X.uAvatar({ u: g.u, pv: g.pv, photo: g.photo, name: g.name }, "av cmav"));
-      var w = el("div", "pgw"); w.appendChild(el("b", null, g.name)); w.appendChild(el("span", null, X.listTime(g.at)));
-      r.appendChild(w); r.appendChild(el("span", "pgr", g.emoji + " " + g.coins + " 🪙"));
-      l.appendChild(r);
-    });
-    b.appendChild(l);
     if (MG.busy) { var sp = el("div", "pmore"); sp.appendChild(el("span", "spin")); b.appendChild(sp); }
     else if (MG.more) { var mo = el("div", "pmore"), m = el("button", "pill", "Load more"); m.type = "button"; m.onclick = function () { loadGifts(false); }; mo.appendChild(m); b.appendChild(mo); }
+  }
+  function openMyGift(g) {
+    var bg = el("div", "sheetbg pgsheet"), sh = el("div", "sheet mgsheet");
+    function close() { bg.remove(); }
+    sh.appendChild(el("div", "mgbig", g.emoji));
+    sh.appendChild(el("div", "pgtitle", g.gift));
+    var from = el("div", "mgfrom");
+    from.appendChild(X.uAvatar({ u: g.u, pv: g.pv, photo: g.photo, name: g.name }, "av cmav"));
+    var w = el("div", "pgw"); w.appendChild(el("span", null, "From")); w.appendChild(el("b", null, g.name)); from.appendChild(w);
+    from.appendChild(el("span", "mgwhen", X.listTime(g.at)));
+    sh.appendChild(from);
+    var btns = el("div", "mgbtns");
+    if (g.conv === 0) {
+      sh.appendChild(el("div", "pghint", "Keep this gift in your collection, or convert it to " + X.fmt(g.value) + " City Coins. Converting can't be undone."));
+      var keep = el("button", "mgkeep", "Keep"); keep.type = "button"; keep.onclick = close;
+      var cv = el("button", "mgconv", "Convert to " + X.fmt(g.value) + " 🪙"); cv.type = "button";
+      cv.onclick = function () {
+        X.dialog({ icon: g.emoji, title: "Convert " + g.gift + "?", text: "You get " + X.fmt(g.value) + " City Coins and the gift leaves your collection.", ok: "Convert" }, function (yes) { if (yes) convertGift(g, cv, close); });
+      };
+      btns.appendChild(keep); btns.appendChild(cv);
+    } else {
+      sh.appendChild(el("div", "pghint", "Its City Coins were already added to your balance when it was sent."));
+      var ok = el("button", "mgkeep", "Close"); ok.type = "button"; ok.onclick = close; btns.appendChild(ok);
+    }
+    sh.appendChild(btns);
+    bg.appendChild(sh); document.body.appendChild(bg);
+    bg.onclick = function (e) { if (e.target === bg) close(); };
+  }
+  function convertGift(g, btn, close) {
+    btn.disabled = true;
+    api("/api/posts", { action: "gconvert", gid: g.id }).then(function (d) {
+      btn.disabled = false;
+      if (err401(d)) return;
+      if (!d.ok) { toast(d.message || "Couldn't convert. Please try again.", true); return; }
+      if (d.balance != null) X.setBal(d.balance);
+      MG.list = MG.list.filter(function (x) { return x.id !== g.id; });
+      MG.count = Math.max(0, MG.count - 1); MG.value = Math.max(0, MG.value - (g.value || 0));
+      close(); renderGifts(); X.haptic();
+      toast(d.already ? "Already converted." : "+" + X.fmt(d.coins || g.value) + " City Coins added!");
+    }).catch(function () { btn.disabled = false; toast("Couldn't connect.", true); });
   }
   // v15.22: Profile → My posts (only my own posts, newest first)
   var MY = { box: null, list: [], more: true, busy: false, at: 0, err: "" };
@@ -943,7 +977,7 @@
     sh.appendChild(el("div", "pgtitle", "Send a gift to " + p.name));
     var bal = el("div", "pgbal", "Balance: … 🪙"); sh.appendChild(bal);
     var grid = el("div", "pggrid"); grid.appendChild(el("div", "cempty", "Loading…")); sh.appendChild(grid);
-    var info = el("div", "pghint", "Gifts are paid with City Coins and go to the post owner. Sent gifts can't be refunded."); sh.appendChild(info);
+    var info = el("div", "pghint", "Gifts are paid with City Coins. The post owner can keep the gift or convert it to City Coins. Sent gifts can't be refunded."); sh.appendChild(info);
     var who = el("button", "pglist", "🎁 See who sent gifts"); who.type = "button"; who.onclick = function () { close(); showGiftList(p); }; sh.appendChild(who);
     bg.appendChild(sh); document.body.appendChild(bg);
     function close() { bg.remove(); }
@@ -1013,7 +1047,7 @@
     filter: function (q) { S.q = String(q || ""); if (X && X.current() === "msg") render(); },
     myGifts: function (box) { if (!X) return; MG.box = box; renderGifts(); if (!MG.at || Date.now() - MG.at > PAGE_TTL) loadGifts(true); },
     mine: function (box) { if (!X) return; MY.box = box; renderMine(); if (!MY.at || Date.now() - MY.at > PAGE_TTL) loadMine(true); },
-    reset: function () { MG.sum = []; MG.list = []; MG.at = 0; if (MG.box) MG.box.textContent = ""; MY.list = []; MY.at = 0; MY.more = true; if (MY.box) MY.box.textContent = ""; SEEN = null; VQ = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gcfeed1:") === 0) localStorage.removeItem(k); }); } catch (e) {} CM_CACHE = {}; S.cached = false; S.list = []; S.at = 0; S.more = true; S.err = ""; var f = X && $("feed"); if (f) f.textContent = ""; },
+    reset: function () { MG.count = 0; MG.value = 0; MG.list = []; MG.at = 0; if (MG.box) MG.box.textContent = ""; MY.list = []; MY.at = 0; MY.more = true; if (MY.box) MY.box.textContent = ""; SEEN = null; VQ = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gcfeed1:") === 0) localStorage.removeItem(k); }); } catch (e) {} CM_CACHE = {}; S.cached = false; S.list = []; S.at = 0; S.more = true; S.err = ""; var f = X && $("feed"); if (f) f.textContent = ""; },
     onClose: function (id) {
       if (id === "v-npost" && np) { np.media.forEach(function (m) { try { URL.revokeObjectURL(m.url); } catch (e) {} }); np = null; }
       if (id === "v-cmt") cm = null;
