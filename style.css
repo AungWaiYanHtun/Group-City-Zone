@@ -948,3 +948,25 @@ html[data-preset="gold"]{--bg:#0d0c0a;--card:#17150f;--sec:#080706;--text:#f5efe
 .mgkeep{background:var(--card);color:var(--text)}
 .mgconv{background:var(--btn);color:var(--btnt)}
 .mgconv:disabled{opacity:.6}
+
+/* v15.26: smaller search bar, post composer, Watch ad / Promote cards and bottom nav */
+.tsearch{padding:2px 12px 6px}
+.tsfield{height:38px;gap:10px;padding:0 4px 0 14px;border-radius:19px}
+.tsfield>svg{width:17px;height:17px}
+.tsfield input{font-size:15px}
+.tsclear{width:28px;height:28px;font-size:13px}
+body .pcomp{padding:7px 12px;gap:8px}
+body .pcomp .pfav{width:34px;height:34px;font-size:14px}
+body .pcin{height:34px;border-radius:17px;font-size:14px;padding:0 14px}
+body .pcic{width:32px;height:32px}
+body .pcic svg{width:20px;height:20px}
+.promo{margin:4px 12px 3px;padding:7px 8px 7px 12px;border-radius:14px;gap:8px}
+.promo b{font-size:13px}.promo span{font-size:11.5px}
+.promo button{padding:5px 12px;font-size:12px;border-radius:14px}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.nav{padding:0 14px calc(6px + env(safe-area-inset-bottom))}
+.navin{max-width:380px;padding:3px;border-radius:26px;font-size:10.5px}
+.nav button{padding:4px 4px 3px;border-radius:22px;gap:1px}
+.nav i,.nav i svg{width:21px;height:21px}
+.fab{width:50px;height:50px;bottom:calc(76px + env(safe-area-inset-bottom))}
+.fab svg{width:24px;height:24px}
