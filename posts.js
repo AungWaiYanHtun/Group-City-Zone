@@ -253,6 +253,8 @@
     if (p.u && !(UP.u === p.u && X.top() === "v-upf")) {   // v15.30: tap the photo / name → their profile
       h.firstChild.classList.add("ptap"); w.classList.add("ptap");
       h.firstChild.onclick = w.onclick = function () { openUser(p); };
+      var pf = function () { if (X.chatReady()) prefetchUser(p.u); };
+      h.firstChild.addEventListener("pointerdown", pf, { passive: true }); w.addEventListener("pointerdown", pf, { passive: true });
     }
     var m = el("button", "pmenu"); m.type = "button"; m.setAttribute("aria-label", "More"); m.innerHTML = svg(IC.more);
     m.onclick = function () { postMenu(p); };   // Copy link · Share · Delete (own post / admin)
@@ -484,22 +486,55 @@
   // v15.22: Profile → My posts (only my own posts, newest first)
   // v15.30: another person's profile — photo, name, bio and their posts
   var UP = { u: "", list: [], more: false, busy: false, at: 0, err: "", who: null, bio: "", tab: "posts", x: null };
+  // v15.32: profiles open instantly — data comes from the phone cache / the feed first, fresh data replaces it;
+  // the requests start already when the finger touches the name (pointerdown), and grey shadows show until they land.
+  var UPF = {}, UPF_KEEP = 12, UPF_TTL = 60 * 1000;
+  function upfLoad(u) { try { return JSON.parse(localStorage.getItem("gcupf1:" + u) || "null"); } catch (e) { return null; } }
+  function upfSave(u, o) {
+    try {
+      localStorage.setItem("gcupf1:" + u, JSON.stringify({ t: Date.now(), name: o.name || "", bio: o.bio, pl: !!o.pl, x: o.x || null, posts: (o.posts || []).slice(0, 5) }));
+      var ks = Object.keys(localStorage).filter(function (k) { return k.indexOf("gcupf1:") === 0; });
+      if (ks.length > UPF_KEEP) ks.map(function (k) { var t = 0; try { t = JSON.parse(localStorage.getItem(k)).t || 0; } catch (e) {} return { k: k, t: t }; })
+        .sort(function (a, b) { return a.t - b.t; }).slice(0, ks.length - UPF_KEEP).forEach(function (x) { localStorage.removeItem(x.k); });
+    } catch (e) {}
+  }
+  function prefetchUser(u) {   // starts profile + extras + posts once a minute per user; returns the cache entry
+    if (!u) return null;
+    var c = UPF[u];
+    if (c && Date.now() - c.at < UPF_TTL) return c;
+    c = UPF[u] = { at: Date.now() };
+    c.prof = api("/api/profile?u=" + encodeURIComponent(u)).then(function (d) { return d && d.ok ? (d.profile || {}) : null; }).catch(function () { return null; });
+    c.x = api("/api/posts?view=user&u=" + encodeURIComponent(u)).then(function (d) { return d && d.ok ? d : null; }).catch(function () { return null; });
+    c.posts = api("/api/posts?u=" + encodeURIComponent(u)).catch(function () { return { ok: false, message: "Couldn't connect. Check your connection." }; });
+    return c;
+  }
   function openUser(p) {
-    UP = { u: p.u, list: [], more: false, busy: false, at: 0, err: "", who: { u: p.u, pv: p.pv, photo: p.photo, name: p.name, mine: !!p.mine }, bio: "", tab: "posts", x: null };
+    var u = p.u, old = upfLoad(u) || {};
+    UP = { u: u, list: [], more: false, busy: true, at: 0, err: "", who: { u: u, pv: p.pv, photo: p.photo, name: p.name, mine: !!p.mine }, bio: old.bio || "", pl: !!old.pl, tab: "posts", x: old.x || null };
+    // posts we already have: the phone cache, else this person's posts in the feed
+    var seen = {};
+    (old.posts || []).concat(S.list.filter(function (q) { return q.u === u; })).forEach(function (q) { if (q && !seen[q.id]) { seen[q.id] = 1; UP.list.push(q); } });
+    UP.list.sort(function (a, b) { return b.id - a.id; });
+    if (UP.list.length) UP.at = 1;
     $("upf-title").textContent = p.name || "Profile";
     pauseAll(); X.openScreen("v-upf"); $("upf-body").scrollTop = 0;
-    renderUser(); loadUser(true);
-    api("/api/profile?u=" + encodeURIComponent(p.u)).then(function (d) {
-      if (!d || !d.ok || UP.u !== p.u) return;
-      var pr = d.profile; if (!pr) return;
+    renderUser();
+    var c = prefetchUser(u);
+    function save() { if (UP.u === u) upfSave(u, { name: UP.who.name, bio: UP.bio, pl: UP.pl, x: UP.x, posts: UP.list }); }
+    c.prof.then(function (pr) {
+      if (UP.u !== u || !pr) return;
       if (pr.name) { UP.who.name = pr.name; $("upf-title").textContent = pr.name; }
       if (pr.photo) UP.who.photo = pr.photo;
-      UP.bio = pr.bio || ""; renderUser();
-    }).catch(function () {});
-    api("/api/posts?view=user&u=" + encodeURIComponent(p.u)).then(function (d) {   // v15.31: @username, groups, gifts
-      if (!d || !d.ok || UP.u !== p.u) return;
-      UP.x = d; renderUser();
-    }).catch(function () {});
+      UP.bio = pr.bio || ""; UP.pl = true; renderUser(); save();
+    });
+    c.x.then(function (d) { if (UP.u !== u || !d) return; UP.x = d; renderUser(); save(); });
+    c.posts.then(function (d) {
+      if (UP.u !== u) return;
+      UP.busy = false;
+      if (err401(d)) return;
+      if (!d.ok) { UP.err = d.message || "Couldn't load posts."; renderUser(); return; }
+      UP.list = Array.isArray(d.posts) ? d.posts : []; UP.more = !!d.more; UP.at = Date.now(); renderUser(); save();
+    });
   }
   function loadUser(fresh) {
     if (UP.busy || !UP.u) return;
@@ -523,7 +558,9 @@
     top.appendChild(el("div", "upfnm", UP.who.name || "User"));
     b.appendChild(top);
     var x = UP.x || {};
-    if (UP.bio || x.username) {   // like the own Profile: Bio / Username rows
+    if (!UP.pl && !UP.x) {   // shadow of the Bio / Username card while it loads
+      var sk = el("div", "upfinfo upfsk"); sk.innerHTML = '<div class="upfrow"><i class="sk-l w60"></i><i class="sk-l w20"></i></div>'; b.appendChild(sk);
+    } else if (UP.bio || x.username) {   // like the own Profile: Bio / Username rows
       var inf = el("div", "upfinfo");
       if (UP.bio) { var r1 = el("div", "upfrow"); r1.appendChild(el("b", null, UP.bio)); r1.appendChild(el("span", null, "Bio")); inf.appendChild(r1); }
       if (x.username) {
@@ -549,7 +586,7 @@
     UP.list.forEach(function (p) { l.appendChild(card(p, true)); });
     b.appendChild(l);
     if (!UP.list.length) {
-      if (!UP.at && !UP.err) b.appendChild(skel(1));
+      if (!UP.at && !UP.err) b.appendChild(skel(2));
       else { var e = el("div", "empty"); e.appendChild(el("b", null, UP.err || "No posts yet")); b.appendChild(e); }
     } else if (UP.busy) { var sp = el("div", "pmore"); sp.appendChild(el("span", "spin")); b.appendChild(sp); }
     else if (UP.more) { var mo = el("div", "pmore"), m = el("button", "pill", "Load more"); m.type = "button"; m.onclick = function () { loadUser(false); }; mo.appendChild(m); b.appendChild(mo); }

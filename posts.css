@@ -216,3 +216,7 @@ button.upfrow{cursor:pointer}
 .upfgroups{margin:0 12px;background:var(--card);border-radius:16px;overflow:hidden}
 .upfgifts{padding:0 12px}
 .upftop{background:none}
+/* v15.32: profile shadows; shadows also visible on light themes */
+.sk i,.sk-l,.sk-av,.sk-media,.upfsk .sk-l{background:linear-gradient(90deg,color-mix(in srgb,var(--text) 7%,transparent) 25%,color-mix(in srgb,var(--text) 14%,transparent) 50%,color-mix(in srgb,var(--text) 7%,transparent) 75%);background-size:200% 100%;animation:skshine 1.2s linear infinite;border-radius:8px}
+.upfsk .upfrow{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
+.upfsk .sk-l{display:block}
