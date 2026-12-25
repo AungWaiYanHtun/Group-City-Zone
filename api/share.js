@@ -25,7 +25,8 @@ module.exports = async (req, res) => {
         title = name + " on Group City";
         const t = String(d.row.text || "").replace(/\s+/g, " ").trim();
         desc = t ? (t.length > 200 ? t.slice(0, 200) + "…" : t) : (media.length ? (media[0].t === "video" ? "🎬 Video post" : "📸 Photo post") : desc);
-        const m = media[0];
+        const m = Number(d.row.price) > 0 || Number(d.row.sens) > 0 ? null : media[0];   // v15.35: paid / 18+ posts show no picture in link previews
+        if (!m && media.length && !t) desc = Number(d.row.price) > 0 ? "🔒 Paid post" : "🔞 18+ post";
         if (m) { img = m.t === "video" ? (m.poster || "") : m.url; if (m.t === "video") video = m.url; }
       } else desc = "This post was deleted.";
     } catch (e) { /* show the plain card */ }

@@ -12,7 +12,9 @@
 // POST /api/posts {action:"upload", kind:"image"|"video"|"poster", type, size[, duration][, nocld]}
 //        → {via:"cld", url, fields} | {via:"b2", url, token, name} | {via:"sb", url, path}
 // POST /api/posts {action:"post", text, media:[{t, p, poster?, w?, h?, d?}]}     up to 4 photos OR 1 video (≤ 180 s; admins: no limit, ≤ 500 MB)
-// POST /api/posts {action:"delete"|"like"|"comment"(reply?)|"uncomment"|"clike"|"gift"|"gconvert", ...}
+// POST /api/posts {action:"delete"|"like"|"comment"(reply?)|"uncomment"|"clike"|"gift"|"gconvert"|"unlock"|"report"|"sens", ...}
+// v15.35: post {sens:true} = 18+ cover (blurred, tap 👁 to see). {price:N} = paid post: photos / video stay hidden
+//   (their links are not sent to the phone) until the viewer pays N City Coins (action "unlock"). 3 reports → 18+ cover.
 // To add more gifts later: add a line to GIFTS below ([id, emoji, name, price in City Coins]). Nothing else to change.
 //
 // Env (Vercel): the usual chat ones + GIFT_KEY (same as the worker) [+ WORKER_URL]
@@ -31,6 +33,7 @@ const GIFTS = [
   ["rose", "🌹", "Rose", 5], ["heart", "❤️", "Heart", 10], ["choco", "🍫", "Chocolate", 20],
   ["teddy", "🧸", "Teddy", 50], ["diamond", "💎", "Diamond", 100], ["crown", "👑", "Crown", 500]
 ].map((g) => ({ id: g[0], emoji: g[1], name: g[2], coins: g[3] }));
+const PRICE_MAX = 10000, REPORTS_HIDE = 3;
 const DEFAULT_WORKER = "https://fetishsocial-telegram-bot.aungwaiyanhtun786.workers.dev";
 const last = { post: new Map(), comment: new Map() };
 
@@ -210,25 +213,31 @@ function shapeMedia(m) {
     return o;
   });
 }
-function shapePost(r, users, me, admin, liked) {
+// v15.35: a paid post the viewer hasn't unlocked: only what kind of media it has, never the links
+function lockedMedia(m) {
+  return (Array.isArray(m) ? m : []).slice(0, 4).map((x) => { const o = { t: x.t === "video" ? "video" : "image", lock: 1 }; if (x.w) o.w = Number(x.w) || 0; if (x.h) o.h = Number(x.h) || 0; if (x.d) o.d = Number(x.d) || 0; return o; });
+}
+function shapePost(r, users, me, admin, liked, unlocked) {
   const uid = String(r.user_id), u = users[uid];
+  const price = Number(r.price) || 0, mine = uid === String(me), open = !price || mine || admin || !!unlocked;
   const p = {
     id: Number(r.id), u: L.userHash(uid), name: L.displayName(u), photo: (u && u.photo_url) || "",
-    text: String(r.text || ""), media: shapeMedia(r.media), at: r.created_at,
+    text: String(r.text || ""), media: open ? shapeMedia(r.media) : lockedMedia(r.media), at: r.created_at,
+    sens: Number(r.sens) || 0, price: price, locked: !open, paid: !!unlocked,
     views: Number(r.view_count) || 0, likes: Number(r.like_count) || 0, comments: Number(r.comment_count) || 0, gifts: Number(r.gift_count) || 0, coins: Number(r.gift_coins) || 0,
     liked: !!liked, mine: uid === String(me)
   };
   if (u && u.pv) p.pv = u.pv;
-  if (admin) p.uid = uid;
+  if (admin) { p.uid = uid; p.reports = Number(r.report_count) || 0; }
   return p;
 }
-async function withAuthors(rows, likedIds, me, admin) {
+async function withAuthors(rows, likedIds, me, admin, unlockedIds) {
   rows = (rows || []).filter(Boolean);
   if (!rows.length) return [];
   if (rows.some((r) => JSON.stringify(r.media || []).indexOf('"b:') >= 0)) await b2Dl();
   const users = await L.usersById(rows.map((r) => r.user_id));
-  const liked = new Set((likedIds || []).map(Number));
-  return rows.map((r) => shapePost(r, users, me, admin, liked.has(Number(r.id))));
+  const liked = new Set((likedIds || []).map(Number)), un = new Set((unlockedIds || []).map(Number));
+  return rows.map((r) => shapePost(r, users, me, admin, liked.has(Number(r.id)), un.has(Number(r.id))));
 }
 async function uidFromHash(h) {
   if (!/^[0-9a-f]{12}$/.test(h)) return null;
@@ -301,7 +310,7 @@ module.exports = async (req, res) => {
         if (!/^\d{1,18}$/.test(id)) return L.fail(res, 400, "Bad post.");
         const d = await db("get", { id: id, me: me });
         if (!d.row) return L.fail(res, 404, "This post was deleted.");
-        return L.json(res, 200, { ok: true, post: (await withAuthors([d.row], d.liked ? [d.row.id] : [], me, admin))[0] });
+        return L.json(res, 200, { ok: true, post: (await withAuthors([d.row], d.liked ? [d.row.id] : [], me, admin, d.unlocked ? [d.row.id] : []))[0] });
       }
       const f = { me: me, limit: PAGE };
       if (/^\d{1,18}$/.test(String(q.before || ""))) f.before = q.before;
@@ -309,7 +318,7 @@ module.exports = async (req, res) => {
       else if (q.u) { const uid = await uidFromHash(String(q.u)); if (!uid) return L.json(res, 200, { ok: true, posts: [], more: false, me: L.userHash(me) }); f.uid = uid; }
       const d = await db("feed", f);
       const rows = d.rows || [];
-      return L.json(res, 200, { ok: true, me: L.userHash(me), more: rows.length === PAGE, posts: await withAuthors(rows, d.liked, me, admin) });
+      return L.json(res, 200, { ok: true, me: L.userHash(me), more: rows.length === PAGE, posts: await withAuthors(rows, d.liked, me, admin, d.unlocked) });
     }
 
     // ---------- POST ----------
@@ -361,7 +370,10 @@ module.exports = async (req, res) => {
         const c = await db("count24", { uid: me });
         if (c.count >= POSTS_PER_DAY) return L.fail(res, 429, "You can post up to " + POSTS_PER_DAY + " times a day.");
       }
-      const ins = await db("create", { uid: me, text: text, media: media });
+      const sens = !!b.sens, price = Math.floor(Number(b.price) || 0);
+      if (price < 0 || price > PRICE_MAX) return L.fail(res, 400, "Price can be 1 to " + PRICE_MAX + " City Coins.");
+      if (price && !media.length) return L.fail(res, 400, "Add a photo or video to sell it.");
+      const ins = await db("create", { uid: me, text: text, media: media, sens: sens, price: price });
       if (!ins.row) return L.fail(res, 500, "Post was not saved. Please try again.");
       return L.json(res, 200, { ok: true, post: (await withAuthors([ins.row], [], me, admin))[0] });
     }
@@ -383,6 +395,40 @@ module.exports = async (req, res) => {
 
     const id = String(b.id || "");
     if (!/^\d{1,18}$/.test(id)) return L.fail(res, 400, "Bad post.");
+
+    if (action === "unlock") {   // v15.35: pay to see a paid post
+      const r = await db("unlock", { id: id, me: me });
+      if (!r.ok) return L.json(res, r._status || 502, { ok: false, message: r.message || "Couldn't unlock. Please try again.", error: r.error, balance: r.balance });
+      if (r.paid > 0 && r.owner) {
+        const users = await L.usersById([me]);
+        await notify(r.owner, "🔓 " + L.displayName(users[String(me)]) + " paid " + r.paid + " City Coins to see your Group City post. You got " + (r.received != null ? r.received : r.paid) + " City Coins.");
+      }
+      const post = (await withAuthors([r.row], [], me, admin, [r.row.id]))[0];
+      return L.json(res, 200, { ok: true, post: post, balance: r.balance });
+    }
+
+    if (action === "report") {   // v15.35: anyone but the poster; 3 reports put the 18+ cover on
+      const p = (await db("get", { id: id })).row;
+      if (!p) return L.fail(res, 404, "This post was deleted.");
+      if (String(p.user_id) === String(me)) return L.fail(res, 400, "You can't report your own post.");
+      const r = await db("report", { id: id, me: me });
+      const n = Number(r.row && r.row.report_count) || 0;
+      if (r.fresh && n === REPORTS_HIDE) {
+        const why = String(b.why || "").slice(0, 40);
+        for (const a of L.adminIds()) await notify(a, "🚩 A Group City post got " + n + " reports" + (why ? " (" + why + ")" : "") + " and is now behind the 18+ cover. Open it: https://t.me/" + String(L.env("BOT_USERNAME") || "GroupCity_Bot").replace(/^@/, "") + "?startapp=post_" + id);
+      }
+      return L.json(res, 200, { ok: true, id: Number(id), sens: Number(r.row && r.row.sens) || 0 });
+    }
+
+    if (action === "sens") {   // v15.35: 18+ cover on / off — the poster (own mark) or an admin
+      const p = (await db("get", { id: id })).row;
+      if (!p) return L.fail(res, 404, "This post was deleted.");
+      const own = String(p.user_id) === String(me), on = b.on !== false;
+      if (!own && !admin) return L.fail(res, 403, "Only the poster or an admin can change this.");
+      if (!admin && !on && Number(p.sens) === 2) return L.fail(res, 403, "An admin marked this post 18+.");
+      const r = await db("sens", { id: id, sens: on ? (admin && !own ? 2 : 1) : 0 });
+      return L.json(res, 200, { ok: true, id: Number(id), sens: Number(r.row && r.row.sens) || 0 });
+    }
 
     if (action === "uncomment") {
       const c = (await db("getcomment", { id: id })).row;
