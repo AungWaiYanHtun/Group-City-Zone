@@ -642,7 +642,7 @@
       // City Coins prices from the worker (Normal 20, TOP 100)
       data.price = Number(d.coinPrice) || data.price; data.topPrice = Number(d.coinTopPrice) || data.topPrice; data.days = Number(d.days) || data.days;
       setCats(d.cats);
-      prices(); $("promo").classList.remove("hide");
+      prices();   // v15.36: "Promote your group" card hidden (owner asked); + button still adds groups
       chips(); render();
     }).catch(function () {
       net.groupsFailed = true;
