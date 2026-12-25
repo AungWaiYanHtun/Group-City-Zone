@@ -220,3 +220,24 @@ button.upfrow{cursor:pointer}
 .sk i,.sk-l,.sk-av,.sk-media,.upfsk .sk-l{background:linear-gradient(90deg,color-mix(in srgb,var(--text) 7%,transparent) 25%,color-mix(in srgb,var(--text) 14%,transparent) 50%,color-mix(in srgb,var(--text) 7%,transparent) 75%);background-size:200% 100%;animation:skshine 1.2s linear infinite;border-radius:8px}
 .upfsk .upfrow{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
 .upfsk .sk-l{display:block}
+/* v15.35: 18+ cover · paid posts */
+.npopt{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.npchip{height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line,rgba(127,127,127,.25));background:transparent;color:var(--text);font-size:13px;font-weight:500;cursor:pointer}
+.npchip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.npprice{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 10px;border-radius:16px;background:var(--sbar)}
+.npprice input{width:72px;border:0;background:transparent;color:var(--text);font-size:14px;outline:0}
+#np-ohint{display:block;margin-top:6px;font-size:12px}
+.psens{position:relative;overflow:hidden}
+.psens>*:not(.psens-c):not(.pviews){filter:blur(26px);transform:scale(1.05)}
+.psens-c{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;background:rgba(0,0,0,.28);color:#fff;font-size:13px;cursor:pointer}
+.psens-c b{font-size:15px}
+.psens-i{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}
+.psens-i svg,.plock-ic svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.plock{position:relative;width:100%;aspect-ratio:1.25;max-height:48vh;background:linear-gradient(135deg,#2a2140,#14101f);display:flex;align-items:center;justify-content:center}
+.plock-in{display:flex;flex-direction:column;align-items:center;gap:6px;color:#fff;text-align:center}
+.plock-ic{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center}
+.plock-t{font-size:13px;opacity:.8}
+.plock-b{margin-top:4px;height:34px;padding:0 16px;border-radius:17px;border:0;background:var(--accent);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.plock-b:disabled{opacity:.6}
+.ppaid{position:absolute;left:8px;top:8px;z-index:4;padding:2px 8px;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:600;pointer-events:none}
+.ppaid.v{left:auto;right:8px;top:36px}

@@ -55,8 +55,10 @@
     back: '<path d="M20 12H5M11 5.5 4.5 12l6.5 6.5"/>',
     send: '<path d="M3.5 11.6 20 4.2l-5.6 16-3-6.7z"/><path d="m11.4 13.5 4-4"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
-    eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'
+    eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'
   };
+  var REVEAL = {};   // v15.35: 18+ posts opened with 👁 this session
   function t(s) { return String(s == null ? "" : s); }
   function api(path, body) { return X.chatApi(path, body ? { body: body } : undefined); }
   function err401(d) { if (d && d._status === 401) { X.chatExpired(); return true; } return false; }
@@ -79,6 +81,9 @@
       '<div class="npmedia" id="np-media"></div>' +
       '<div class="npbar"><span class="nphint" id="np-hint">Up to 4 photos or 1 video (max 3 min)</span></div>' +
       '<div class="npadd"><button type="button" id="np-photo">' + svg(IC.photo) + '<span>Photo</span></button><button type="button" id="np-video">' + svg(IC.video) + '<span>Video</span></button></div>' +
+      '<div class="npopt"><button type="button" class="npchip" id="np-sens">🔞 18+</button><button type="button" class="npchip" id="np-paid">🔒 Paid</button>' +
+      '<span class="npprice hide" id="np-pricebox"><input id="np-price" type="number" inputmode="numeric" min="1" max="10000" placeholder="Price"><span>🪙</span></span></div>' +
+      '<div class="nphint hide" id="np-ohint"></div>' +
       '<div class="npprog hide" id="np-prog"><div class="npprog-b"><i id="np-prog-i"></i></div><span id="np-prog-t">Uploading…</span></div>' +
       '<div class="msg err hide" id="np-msg"></div></div>' +
       '<input id="np-fphoto" type="file" accept="image/jpeg,image/png,image/webp,image/*" multiple class="hide">' +
@@ -111,6 +116,9 @@
     $("np-fphoto").onchange = function () { addPhotos(this.files); this.value = ""; };
     $("np-fvideo").onchange = function () { addVideo(this.files && this.files[0]); this.value = ""; };
     $("np-text").addEventListener("input", npCheck);
+    $("np-sens").onclick = function () { if (!np || np.busy) return; np.sens = !np.sens; npOpts(); };
+    $("np-paid").onclick = function () { if (!np || np.busy) return; np.paid = !np.paid; npOpts(); if (np.paid) setTimeout(function () { try { $("np-price").focus(); } catch (e) {} }, 50); };
+    $("np-price").addEventListener("input", npCheck);
     $("cm-back").onclick = function () { X.goBack(); };
     $("cm-send").onclick = sendComment;
     $("cm-text").addEventListener("input", function () { var a = $("cm-text"); a.style.height = "auto"; a.style.height = Math.min(a.scrollHeight, 120) + "px"; });
@@ -183,6 +191,11 @@
     function item(label, fn, danger) { var b = el("button", "cmsi" + (danger ? " danger" : ""), label); b.type = "button"; b.onclick = function () { close(); fn(); }; sh.appendChild(b); }
     item("🔗 Copy link", function () { copyText(postLink(p), "Link copied."); });
     item("📤 Share", function () { sharePost(p); });
+    if (!p.mine) item("🚩 Report", function () { reportPost(p); });
+    if ((p.mine || X.isAdmin()) && p.media && p.media.length) {
+      if (p.sens) { if (X.isAdmin() || p.sens === 1) item("🔞 Remove 18+", function () { setSens(p, false); }); }
+      else item("🔞 Mark 18+", function () { setSens(p, true); });
+    }
     if (p.mine || X.isAdmin()) item("🗑️ Delete", function () { delPost(p); }, true);
     item("Cancel", function () {});
     bg.appendChild(sh); document.body.appendChild(bg);
@@ -267,9 +280,11 @@
       c.appendChild(tx);
     }
     if (p.media && p.media.length) {
-      var old = own ? null : keepMedia[String(p.id)], key = JSON.stringify(p.media);
+      var old = own ? null : keepMedia[String(p.id)], key = JSON.stringify(p.media) + "|" + (p.sens ? 1 : 0) + (p.locked ? "L" : "");
       if (old && old.getAttribute("data-k") === key) { c.appendChild(old); delete keepMedia[String(p.id)]; }
-      else { var mb = mediaBox(p.media, p.id); mb.classList.add("pmwrap"); mb.setAttribute("data-k", key); c.appendChild(mb); }
+      else { var mb = p.locked ? lockBox(p) : mediaBox(p.media, p.id); mb.classList.add("pmwrap"); mb.setAttribute("data-k", key); if (!p.locked && p.sens && !REVEAL[p.id]) sensCover(mb, p); c.appendChild(mb); }
+      var tg = c.querySelector(".pmwrap .ppaid"); if (tg) tg.remove();
+      if (p.price && !p.locked && (p.mine || p.paid)) { var pt = el("span", "ppaid" + (p.media.some(function (m) { return m.t === "video"; }) ? " v" : ""), (p.mine ? "🔒 " : "🔓 ") + X.fmt(p.price) + " 🪙"); c.querySelector(".pmwrap").appendChild(pt); }
       var mw = c.querySelector(".pmwrap"), ob = mw && mw.querySelector(".pviews"); if (ob) ob.remove();
       if (mw) mw.appendChild(viewBadge(p, "pviews" + (p.media.some(function (m) { return m.t === "video"; }) ? " top" : "")));   // video: top-right, so it doesn't cover the player buttons
     } else { var vr = el("div", "pvrow"); vr.appendChild(viewBadge(p, "pviews inl")); c.appendChild(vr); }   // text-only post: bottom-right under the text
@@ -286,6 +301,88 @@
     return c;
   }
   // v15.18: 👁 view count (once per person, like Telegram). A post counts when half of it stays on screen for 1 s.
+  // v15.35: paid post not unlocked yet — the server sent no links, only what kind of media it is
+  function lockBox(p) {
+    var v = p.media.filter(function (m) { return m.t === "video"; })[0], n = p.media.length;
+    var b = el("div", "pmedia plock");
+    var m0 = p.media[0] || {};
+    if (m0.w && m0.h) b.style.aspectRatio = Math.max(1.1, Math.min(1.9, m0.w / m0.h)).toFixed(3);
+    var inner = el("div", "plock-in");
+    var ic = el("div", "plock-ic"); ic.innerHTML = svg(IC.lock); inner.appendChild(ic);
+    inner.appendChild(el("div", "plock-t", v ? "Video" + (v.d ? " · " + dur(v.d) : "") : (n > 1 ? n + " photos" : "Photo")));
+    var btn = el("button", "plock-b", "Unlock for " + X.fmt(p.price) + " 🪙"); btn.type = "button";
+    btn.onclick = function (e) { e.stopPropagation(); askUnlock(p, btn); };
+    inner.appendChild(btn);
+    b.appendChild(inner);
+    return b;
+  }
+  function askUnlock(p, btn) {
+    if (!X.chatReady()) return;
+    X.dialog({ icon: "🔓", title: "Unlock this post?", text: X.fmt(p.price) + " City Coins go to " + p.name + ". You can see it any time after.", ok: "Unlock" }, function (yes) {
+      if (!yes) return;
+      btn.disabled = true;
+      api("/api/posts", { action: "unlock", id: p.id }).then(function (d) {
+        btn.disabled = false;
+        if (err401(d)) return;
+        if (d.ok && d.post) {
+          if (d.balance != null) X.setBal(d.balance);
+          Object.keys(d.post).forEach(function (k) { p[k] = d.post[k]; });
+          [S.list, MY.list].forEach(function (l) { l.forEach(function (q) { if (q !== p && q.id === p.id) Object.keys(d.post).forEach(function (k) { q[k] = d.post[k]; }); }); });
+          REVEAL[p.id] = 1; refreshCard(p); saveFeed(); X.haptic(); toast("Unlocked 🔓");
+          return;
+        }
+        if (d.error === "balance") {
+          if (d.balance != null) X.setBal(d.balance);
+          var need = Math.max(1, p.price - (Number(d.balance) || 0));
+          X.dialog({ icon: "🪙", title: "Not enough City Coins", text: "You need " + X.fmt(need) + " more City Coins to unlock this post.", ok: "Top up" }, function (y) { if (y) X.openStars({ need: need }); });
+          return;
+        }
+        toast(d.message || "Couldn't unlock. Please try again.", true);
+      }).catch(function () { btn.disabled = false; toast("Couldn't connect. Your City Coins were not used.", true); });
+    });
+  }
+  // v15.35: 18+ cover — blurred until 👁 is tapped (remembered for this session)
+  function sensCover(box, p) {
+    box.classList.add("psens");
+    Array.prototype.forEach.call(box.querySelectorAll("video"), function (v) { v.controls = false; v.preload = "none"; });
+    var cv = el("button", "psens-c"); cv.type = "button";
+    cv.innerHTML = '<span class="psens-i">' + svg(IC.eye) + '</span><b>18+</b><span>Tap to view</span>';
+    cv.onclick = function (e) {
+      e.stopPropagation(); REVEAL[p.id] = 1; box.classList.remove("psens"); cv.remove();
+      Array.prototype.forEach.call(box.querySelectorAll("video"), function (v) { v.controls = true; v.preload = "metadata"; });
+    };
+    box.appendChild(cv);
+  }
+  function reportPost(p) {
+    var bg = el("div", "sheetbg"), sh = el("div", "sheet cmsheet");
+    function close() { bg.remove(); }
+    sh.appendChild(el("div", "pgtitle", "Report this post"));
+    ["Nudity / 18+", "Violence", "Spam / scam", "Other"].forEach(function (w) {
+      var b = el("button", "cmsi", w); b.type = "button";
+      b.onclick = function () {
+        close();
+        api("/api/posts", { action: "report", id: p.id, why: w }).then(function (d) {
+          if (err401(d)) return;
+          if (!d.ok) { toast(d.message || "Couldn't report.", true); return; }
+          if (d.sens && !p.sens) { p.sens = d.sens; refreshCard(p); }
+          toast("Thanks. We'll check it.");
+        }).catch(function () { toast("Couldn't connect.", true); });
+      };
+      sh.appendChild(b);
+    });
+    var c = el("button", "cmsi", "Cancel"); c.type = "button"; c.onclick = close; sh.appendChild(c);
+    bg.appendChild(sh); document.body.appendChild(bg);
+    bg.onclick = function (e) { if (e.target === bg) close(); };
+  }
+  function setSens(p, on) {
+    api("/api/posts", { action: "sens", id: p.id, on: on }).then(function (d) {
+      if (err401(d)) return;
+      if (!d.ok) { toast(d.message || "Couldn't change.", true); return; }
+      p.sens = d.sens; if (on) delete REVEAL[p.id];
+      [S.list, MY.list].forEach(function (l) { l.forEach(function (q) { if (q.id === p.id) q.sens = d.sens; }); });
+      refreshCard(p); saveFeed(); toast(on ? "Marked 18+" : "18+ removed");
+    }).catch(function () { toast("Couldn't connect.", true); });
+  }
   function viewBadge(p, cls) { var b = el("span", cls); b.setAttribute("data-v", p.id); b.innerHTML = svg(IC.eye); b.appendChild(el("span", null, X.fmt(p.views || 0))); return b; }
   var VQ = [], vTimer = 0, vObs = null, SEEN = null, vWait = {};
   function seenKey() { var c = X && X.getChat && X.getChat(), id = c && c.user && c.user.id; return id ? "gcseen1:" + id : ""; }
@@ -679,7 +776,8 @@
   function npBusy() { return !!(np && np.busy); }
   function openNew(pick) {
     if (!X.chatReady()) return;
-    np = { media: [], busy: false };
+    np = { media: [], busy: false, sens: false, paid: false };
+    $("np-price").value = ""; npOpts();
     if ($("np-hint")) $("np-hint").textContent = X.isAdmin() ? "Up to 4 photos or 1 video (admin: no time limit)" : "Up to 4 photos or 1 video (max 3 min — you can cut a longer one)";
     $("np-text").value = ""; $("np-msg").classList.add("hide"); $("np-prog").classList.add("hide");
     var w = $("np-who"); w.textContent = ""; w.appendChild(meAvatar("av pfav"));
@@ -689,6 +787,14 @@
     if (pick === "photo") $("np-fphoto").click();
     else if (pick === "video") $("np-fvideo").click();
     else setTimeout(function () { try { $("np-text").focus(); } catch (e) {} }, 80);
+  }
+  function npOpts() {   // v15.35: 18+ cover / paid post switches
+    if (!np) return;
+    $("np-sens").classList.toggle("on", !!np.sens); $("np-paid").classList.toggle("on", !!np.paid);
+    $("np-pricebox").classList.toggle("hide", !np.paid);
+    var h = np.paid ? "Photos / video stay hidden until someone pays. You get the City Coins." : np.sens ? "Photos / video are blurred. People tap 👁 to see them." : "";
+    $("np-ohint").textContent = h; $("np-ohint").classList.toggle("hide", !h);
+    npCheck();
   }
   function npErr(m) { var b = $("np-msg"); b.textContent = m || ""; b.classList.toggle("hide", !m); }
   function npCheck() {
@@ -933,6 +1039,10 @@
     if (!np || np.busy) return;
     var text = $("np-text").value.trim();
     if (!text && !np.media.length) return;
+    var price = np.paid ? Math.floor(Number($("np-price").value) || 0) : 0;
+    if (np.paid && !np.media.length) { npErr("Add a photo or video to sell it."); return; }
+    if (np.paid && !(price >= 1 && price <= 10000)) { npErr("Set a price from 1 to 10000 City Coins."); return; }
+    var sens = !!np.sens;
     np.busy = true; npCheck(); npErr("");
     var media = np.media.slice(), out = [];
     var vid = media.filter(function (m) { return m.t === "video"; })[0];
@@ -971,7 +1081,7 @@
     });
     chain.then(function () {
       prog(1, "Posting…");
-      return api("/api/posts", { action: "post", text: text, media: out });
+      return api("/api/posts", { action: "post", text: text, media: out, sens: sens, price: price });
     }).then(function (d) {
       if (err401(d)) throw new Error("Please log in again.");
       if (!d.ok) throw new Error(d.message || "Couldn't post.");
